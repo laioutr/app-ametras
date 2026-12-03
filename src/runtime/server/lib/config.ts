@@ -143,6 +143,7 @@ const readCodeMappings = (value: unknown): AmetrasCodeMappings | undefined => {
   if (!isRecord(value)) throw configError('the option "codeMappings" must be an object.');
   const statusMaps = {
     orderStatus: readCodeMap(value.orderStatus, 'orderStatus', WELL_KNOWN_ORDER_STATUSES),
+    orderDeliveryStatus: readCodeMap(value.orderDeliveryStatus, 'orderDeliveryStatus', WELL_KNOWN_DELIVERY_STATUSES),
     positionStatus: readCodeMap(value.positionStatus, 'positionStatus', WELL_KNOWN_DELIVERY_STATUSES),
     statusLabels: readCodeMap(value.statusLabels, 'statusLabels'),
   };
@@ -167,6 +168,8 @@ const readScheduling = (value: unknown): Required<AmetrasSchedulingOptions> => {
     kitchenStoreKeys = [],
     skipSupplierNumbers = [],
     skipAssetCodes = DEFAULT_SKIP_ASSET_CODES,
+    excludeDeliveryBlocked = true,
+    excludeBooked = true,
   } = (value ?? {}) as Record<string, unknown>;
   if (!SCHEDULING_SCOPES.includes(scope as (typeof SCHEDULING_SCOPES)[number])) {
     throw configError(`the option "scheduling.scope" must be one of ${SCHEDULING_SCOPES.join(', ')}.`);
@@ -177,11 +180,16 @@ const readScheduling = (value: unknown): Required<AmetrasSchedulingOptions> => {
   }
   if (!isTextList(skipAssetCodes))
     throw configError('the option "scheduling.skipAssetCodes" must be a list of MÖVE asset codes, such as ["T"].');
+  for (const [option, flag] of Object.entries({ excludeDeliveryBlocked, excludeBooked })) {
+    if (typeof flag !== 'boolean') throw configError(`the option "scheduling.${option}" must be true or false.`);
+  }
   return {
     scope: scope as Required<AmetrasSchedulingOptions>['scope'],
     kitchenStoreKeys: [...kitchenStoreKeys],
     skipSupplierNumbers: [...skipSupplierNumbers],
     skipAssetCodes: skipAssetCodes.map((code) => code.trim()),
+    excludeDeliveryBlocked: excludeDeliveryBlocked as boolean,
+    excludeBooked: excludeBooked as boolean,
   };
 };
 

@@ -99,6 +99,12 @@ describe('ametrasConfig', () => {
     ],
     ['skipped asset codes that are not text', { ...live(), scheduling: { skipAssetCodes: [1] } }, /"scheduling\.skipAssetCodes"/],
     [
+      'a delivery-block switch that is not a boolean',
+      { ...live(), scheduling: { excludeDeliveryBlocked: 'no' } },
+      /"scheduling\.excludeDeliveryBlocked"/,
+    ],
+    ['a booking switch that is not a boolean', { ...live(), scheduling: { excludeBooked: 0 } }, /"scheduling\.excludeBooked"/],
+    [
       'an order status that is not canonical',
       { ...live(), codeMappings: { orderStatus: { '8': 'done' } } },
       /"codeMappings\.orderStatus\.8"/,
@@ -107,6 +113,11 @@ describe('ametrasConfig', () => {
       'a position status that is not a delivery status',
       { ...live(), codeMappings: { positionStatus: { '7': 'late' } } },
       /"codeMappings\.positionStatus\.7"/,
+    ],
+    [
+      'an order delivery status that is not a delivery status',
+      { ...live(), codeMappings: { orderDeliveryStatus: { '4': 'late' } } },
+      /"codeMappings\.orderDeliveryStatus\.4"/,
     ],
     ['a status label that is not text', { ...live(), codeMappings: { statusLabels: { '8': 8 } } }, /"codeMappings\.statusLabels\.8"/],
     ['dispatch keys that are not text', { ...live(), stores: [{ ...store(), dispatchKeys: 'H501' }] }, /"stores\[0\]\.dispatchKeys"/],
@@ -154,14 +165,28 @@ describe('order settings', () => {
   it('reads a negative bottom line as open and schedules per partial delivery, skipping T, by default', () => {
     const config = ametrasConfig(live());
     expect(config.outstandingSign).toBe('negative');
-    expect(config.scheduling).toEqual({ scope: 'partialDelivery', kitchenStoreKeys: [], skipSupplierNumbers: [], skipAssetCodes: ['T'] });
+    expect(config.scheduling).toEqual({
+      scope: 'partialDelivery',
+      kitchenStoreKeys: [],
+      skipSupplierNumbers: [],
+      skipAssetCodes: ['T'],
+      excludeDeliveryBlocked: true,
+      excludeBooked: true,
+    });
   });
 
   it("reads the retailer's sign and scheduling rules", () => {
     const config = ametrasConfig({
       ...live(),
       outstandingSign: 'positive',
-      scheduling: { scope: 'order', kitchenStoreKeys: [503], skipSupplierNumbers: [9999, 2119], skipAssetCodes: [' T ', 'U'] },
+      scheduling: {
+        scope: 'order',
+        kitchenStoreKeys: [503],
+        skipSupplierNumbers: [9999, 2119],
+        skipAssetCodes: [' T ', 'U'],
+        excludeDeliveryBlocked: false,
+        excludeBooked: false,
+      },
     });
     expect(config.outstandingSign).toBe('positive');
     expect(config.scheduling).toEqual({
@@ -169,11 +194,18 @@ describe('order settings', () => {
       kitchenStoreKeys: [503],
       skipSupplierNumbers: [9999, 2119],
       skipAssetCodes: ['T', 'U'],
+      excludeDeliveryBlocked: false,
+      excludeBooked: false,
     });
   });
 
   it('reads the status mappings and labels', () => {
-    const codeMappings = { orderStatus: { '8': 'shipped' }, positionStatus: { '7': 'delayed' }, statusLabels: { '4': 'Goods received' } };
+    const codeMappings = {
+      orderStatus: { '8': 'shipped' },
+      orderDeliveryStatus: { '4': 'on-hold' },
+      positionStatus: { '7': 'pending' },
+      statusLabels: { '4': 'Goods received' },
+    };
     expect(ametrasConfig({ ...live(), codeMappings }).codeMappings).toEqual(codeMappings);
   });
 

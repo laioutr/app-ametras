@@ -53,6 +53,18 @@ describe('laioutr.manifest.json', () => {
     );
   });
 
+  it.each([
+    ['codeMappings', ['orderStatus', 'orderDeliveryStatus', 'positionStatus', 'statusLabels']],
+    ['scheduling', ['scope', 'kitchenStoreKeys', 'skipSupplierNumbers', 'skipAssetCodes', 'excludeDeliveryBlocked', 'excludeBooked']],
+  ])('describes every key of %s, in words and in its example', (name, keys) => {
+    const description = (fields.find((each) => each.name === name) as { description?: string } | undefined)?.description ?? '';
+    const example = description.slice(description.indexOf('Example: '));
+    for (const key of keys) {
+      expect(description.slice(0, description.indexOf('Example: ')), key).toContain(key);
+      expect(example, key).toContain(`"${key}"`);
+    }
+  });
+
   it('offers the two signs of the open amount, negative by default', () => {
     const field = fields.find((each) => each.name === 'outstandingSign') as {
       type: string;

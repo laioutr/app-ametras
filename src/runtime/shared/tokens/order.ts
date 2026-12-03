@@ -1,25 +1,10 @@
 import { z } from 'zod/v4';
-import { LocationAddress } from '@laioutr-core/canonical-types';
-import { DeliveryStatus } from '@laioutr-core/canonical-types/entity/order';
 import { CalendarDate, Money, OpeningHours } from '@laioutr-core/core-types/common';
 import { defineEntityComponentToken } from '@laioutr-core/core-types/orchestr';
 
-const DeliveryWindowSchema = z
-  .object({
-    from: CalendarDate,
-    to: CalendarDate,
-    precision: z.enum(['day', 'week', 'monthPart']).meta({
-      description: 'How exactly MÖVE promises the date: a day, an ISO week, or the beginning, middle or end of a month.',
-    }),
-  })
-  .meta({ description: 'When the order is expected, as the first and last day MÖVE allows for.' });
-
-const PickupLocationSchema = z.object({
-  storeKey: z.number().int(),
-  name: z.string(),
-  address: LocationAddress.optional(),
-  openingHours: OpeningHours.optional(),
-});
+const PickupLocationSchema = z
+  .object({ storeKey: z.number().int(), name: z.string(), openingHours: OpeningHours.optional() })
+  .meta({ description: "The store a pickup is collected from; its address is the pickup delivery's address." });
 
 const OrderDetailsSchema = z.object({
   deposit: Money.optional().meta({ description: 'The deposit agreed with the customer.' }),
@@ -28,7 +13,10 @@ const OrderDetailsSchema = z.object({
   financing: z
     .object({ amount: Money.optional(), rates: z.number().int().optional().meta({ description: 'Number of instalments.' }) })
     .optional(),
-  deliveryWindow: DeliveryWindowSchema.optional(),
+  deliveryWindowPrecision: z.enum(['day', 'week', 'monthPart']).optional().meta({
+    description:
+      'How exactly MÖVE promises the expected delivery of every delivery: a day, an ISO week, or the beginning, middle or end of a month.',
+  }),
   deliveryBlocked: z.boolean().meta({ description: 'MÖVE holds the delivery back, so no appointment can be booked.' }),
   kitchenOrder: z
     .boolean()
@@ -55,7 +43,7 @@ const OrderDetailsSchema = z.object({
     .meta({ description: "MÖVE's own codes of the order, for a retailer's frontend that reads more than the canonical status." }),
 });
 
-/** What MÖVE knows of an order beyond the canonical components: money still to settle, delivery timing and its codes. */
+/** What MÖVE knows of an order beyond the canonical components: money still to settle, how exact its dates are, and its codes. */
 export const OrderAmetrasDetails = defineEntityComponentToken('ametrasDetails', {
   entityType: 'Order',
   schema: OrderDetailsSchema,
@@ -66,12 +54,6 @@ const OrderItemSchedulingSchema = z.object({
   pickUpSchedulable: z.boolean().meta({ description: 'The customer may book a pickup appointment for this position now.' }),
   deliveryDate: CalendarDate.optional().meta({ description: 'The delivery appointment already booked.' }),
   pickUpDate: CalendarDate.optional().meta({ description: 'The pickup appointment already booked.' }),
-  partialDelivery: z
-    .number()
-    .int()
-    .meta({ description: 'The partial delivery MÖVE ships the position with; its positions are scheduled together.' }),
-  deliveryStatus: DeliveryStatus.optional(),
-  tracking: z.array(z.object({ number: z.string(), url: z.string().optional() })).optional(),
 });
 
 /** Whether and when a position of a MÖVE order can be delivered or picked up. */

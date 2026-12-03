@@ -3,7 +3,14 @@ import type { AmetrasConfig } from './config';
 import type { OrderDetails, OrderItemScheduling } from '../../shared/tokens/order';
 import type { OutputFetchTenPositionsOfSalesContract002List, OutputFetchTenSalesContracts } from '../moeve';
 import type { WellKnownOrderStatus } from '@laioutr-core/canonical-types';
-import type { OrderAddresses, OrderBase, OrderCost, OrderState, WellKnownDeliveryStatus } from '@laioutr-core/canonical-types/entity/order';
+import type {
+  OrderAddresses,
+  OrderBase,
+  OrderCost,
+  OrderDeliveries,
+  OrderState,
+  WellKnownDeliveryStatus,
+} from '@laioutr-core/canonical-types/entity/order';
 import type { OrderItemBase, OrderItemCost, OrderItemFulfillment } from '@laioutr-core/canonical-types/entity/order-item';
 import type { Money, OpeningHours } from '@laioutr-core/core-types/common';
 import type { EntityComponentType } from '@laioutr-core/core-types/orchestr';
@@ -20,6 +27,8 @@ export type OrderConfig = Pick<
 type Store = NonNullable<OrderConfig['stores']>[number];
 
 type MailingAddress = NonNullable<EntityComponentType<typeof OrderAddresses>['billing']>;
+type Delivery = EntityComponentType<typeof OrderDeliveries>['deliveries'][number];
+type Tracking = NonNullable<Delivery['tracking']>;
 
 // MÖVE writes position quantities with two implied decimals, as it does stock.
 const QUANTITY_DECIMALS = 2;
@@ -86,8 +95,11 @@ const DELIVERY_STATUSES: Partial<Record<number, WellKnownDeliveryStatus>> = {
   20: 'cancelled',
 };
 
-/** Every other code is a delivery still under way; 7 among them is a delay, not a missed appointment. */
+/** Every other order status code is a delivery still under way. */
 export const deliveryStatusOf = (code: number): WellKnownDeliveryStatus => DELIVERY_STATUSES[code] ?? 'pending';
+
+// On a position, 7 means its goods are not at the pickup location yet, which the customer sees as a delay.
+const POSITION_DELIVERY_STATUSES: Partial<Record<number, WellKnownDeliveryStatus>> = { ...DELIVERY_STATUSES, 7: 'delayed' };
 
 const ORDER_STATUSES: Partial<Record<number, WellKnownOrderStatus>> = {
   0: 'open',
@@ -111,14 +123,14 @@ export const orderStateOf = (
   return defined({
     status: mapped(config.codeMappings?.orderStatus, code) ?? orderStatusOf(code),
     statusLabel: mapped(config.codeMappings?.statusLabels, code),
-    deliveryStatus: deliveryStatusOf(code),
+    deliveryStatus: mapped(config.codeMappings?.orderDeliveryStatus, code) ?? deliveryStatusOf(code),
   });
 };
 
 export const positionDeliveryStatusOf = (status: string | undefined, config: OrderConfig): WellKnownDeliveryStatus | undefined => {
   const code = wholeNumberOf(codeOf(status));
   if (code === undefined) return undefined;
-  return mapped(config.codeMappings?.positionStatus, code) ?? deliveryStatusOf(code);
+  return mapped(config.codeMappings?.positionStatus, code) ?? POSITION_DELIVERY_STATUSES[code] ?? 'pending';
 };
 
 /** What the customer still owes, as a positive amount; the retailer's MÖVE decides which sign of the bottom line that is. */
@@ -134,7 +146,15 @@ export const isKitchenOrder = (head: Pick<OrderHead, 'assetCode'>): boolean => c
 
 type SchedulingPosition = Pick<
   OrderPosition,
-  'receiptDate' | 'dateOfDispatch' | 'assetCode' | 'deliveryCode' | 'storeKey' | 'supplier' | 'partialDeliveryCode'
+  | 'receiptDate'
+  | 'dateOfDispatch'
+  | 'assetCode'
+  | 'deliveryCode'
+  | 'storeKey'
+  | 'supplier'
+  | 'partialDeliveryCode'
+  | 'scheduledDeliveryDate'
+  | 'dateOfPickup'
 >;
 type SchedulingRules = OrderConfig['scheduling'];
 
@@ -147,13 +167,21 @@ const appointmentKindOf = (position: SchedulingPosition): 'delivery' | 'pickup' 
 const isCounted = (position: SchedulingPosition, rules: SchedulingRules) =>
   !rules.skipSupplierNumbers.includes(position.supplier) && !rules.skipAssetCodes.includes(codeOf(position.assetCode));
 
-/** The documented rule: the goods are in, not yet dispatched, of a schedulable asset code and delivery code. */
-const isReady = (position: SchedulingPosition, rules: SchedulingRules) =>
-  appointmentKindOf(position) !== undefined &&
-  position.receiptDate > 0 &&
-  position.dateOfDispatch === 0 &&
-  !UNSCHEDULABLE_ASSET_CODES.has(codeOf(position.assetCode)) &&
-  !rules.kitchenStoreKeys.includes(position.storeKey);
+const isBooked = (position: SchedulingPosition, kind: 'delivery' | 'pickup') =>
+  (kind === 'delivery' ? position.scheduledDeliveryDate : position.dateOfPickup) > 0;
+
+/** The documented rule: the goods are in, not yet dispatched, of a schedulable asset code and delivery code, and not yet booked. */
+const isReady = (position: SchedulingPosition, rules: SchedulingRules) => {
+  const kind = appointmentKindOf(position);
+  return (
+    kind !== undefined &&
+    position.receiptDate > 0 &&
+    position.dateOfDispatch === 0 &&
+    !UNSCHEDULABLE_ASSET_CODES.has(codeOf(position.assetCode)) &&
+    !rules.kitchenStoreKeys.includes(position.storeKey) &&
+    !(rules.excludeBooked && isBooked(position, kind))
+  );
+};
 
 /**
  * Whether the customer may book a delivery or a pickup for `position`. The positions that ship together, its partial
@@ -169,7 +197,7 @@ export const schedulingOf = (
   const together =
     rules.scope === 'order' ? positions : positions.filter((each) => each.partialDeliveryCode === position.partialDeliveryCode);
   const schedulable =
-    codeOf(head.deliveryBlock) !== DELIVERY_BLOCK &&
+    !(rules.excludeDeliveryBlocked && codeOf(head.deliveryBlock) === DELIVERY_BLOCK) &&
     isCounted(position, rules) &&
     isReady(position, rules) &&
     together.filter((each) => isCounted(each, rules)).every((each) => isReady(each, rules));
@@ -313,13 +341,16 @@ export const orderAddressesOf = (head: OrderHead, orderId: string, config: Order
     ),
   });
 
-const deliveryWindowOf = (raw: number): OrderDetails['deliveryWindow'] => {
+type DeliveryWindow = Required<NonNullable<Delivery['expectedDelivery']>> & {
+  precision: NonNullable<OrderDetails['deliveryWindowPrecision']>;
+};
+
+/** MÖVE writes the expected delivery as an exact day, an ISO week or a part of a month. */
+const deliveryWindowOf = (raw: number): DeliveryWindow | undefined => {
   const exact = dateFromMoeve(raw);
-  if (exact) return { from: exact, to: exact, precision: 'day' };
+  if (exact) return { earliest: exact, latest: exact, precision: 'day' };
   const approximate = approximateDateFromMoeve(raw);
-  if (!approximate) return undefined;
-  const { earliest, latest } = approximateDateRange(approximate);
-  return { from: earliest, to: latest, precision: approximate.kind };
+  return approximate && { ...approximateDateRange(approximate), precision: approximate.kind };
 };
 
 const nonZero = (raw: string | undefined, config: OrderConfig): Money | undefined => {
@@ -331,7 +362,6 @@ const pickupLocationOf = (store: Store) =>
   defined({
     storeKey: store.key,
     name: store.name,
-    address: store.address,
     // The settings are frozen, which makes their lists readonly; nothing downstream writes to them.
     openingHours: store.openingHours as OpeningHours | undefined,
   });
@@ -345,7 +375,7 @@ export const orderDetailsOf = (head: OrderHead, orderId: string, config: OrderCo
     depositDueDate: dateFromMoeve(head.agreedDateOfDeposit),
     outstanding: outstandingOf(head.bottomLineOfSalesContract, config),
     financing: financingAmount || rates ? defined({ amount: financingAmount, rates }) : undefined,
-    deliveryWindow: deliveryWindowOf(head.deliveryDate),
+    deliveryWindowPrecision: deliveryWindowOf(head.deliveryDate)?.precision,
     deliveryBlocked: codeOf(head.deliveryBlock) === DELIVERY_BLOCK,
     kitchenOrder: isKitchenOrder(head),
     placeOfDispatch:
@@ -434,15 +464,13 @@ const webAddressOf = (raw: string | undefined): string | undefined => {
   }
 };
 
-const trackingOf = (position: Pick<OrderPosition, 'outputStruct'>): OrderItemScheduling['tracking'] => {
+const trackingOf = (position: Pick<OrderPosition, 'outputStruct'>): Tracking =>
   // MÖVE gives one link per row, which belongs to its first number.
-  const tracking = (position.outputStruct ?? []).flatMap((row) =>
+  (position.outputStruct ?? []).flatMap((row) =>
     [textOf(row.trackingNumber1), textOf(row.trackingNumber2)]
       .filter((number): number is string => number !== undefined)
       .map((number, index) => defined({ number, url: index === 0 ? webAddressOf(row.url) : undefined }))
   );
-  return tracking.length ? tracking : undefined;
-};
 
 export const orderItemSchedulingOf = (
   position: OrderPosition,
@@ -454,7 +482,92 @@ export const orderItemSchedulingOf = (
     ...schedulingOf(position, head, config, positions),
     deliveryDate: dateFromMoeve(position.scheduledDeliveryDate),
     pickUpDate: dateFromMoeve(position.dateOfPickup),
-    partialDelivery: position.partialDeliveryCode,
-    deliveryStatus: positionDeliveryStatusOf(position.status, config),
-    tracking: trackingOf(position),
   });
+
+const SHIPPING_METHOD_KINDS: Readonly<Record<string, string>> = { C: 'local-delivery', F: 'local-delivery', H: 'pickup', Z: 'pickup' };
+
+/** One status for the positions of a delivery; a cancelled position no longer ships, so it decides only when all are. */
+const deliveryStatusOfAll = (statuses: readonly WellKnownDeliveryStatus[]): WellKnownDeliveryStatus | undefined => {
+  if (!statuses.length) return undefined;
+  const live = statuses.filter((status) => status !== 'cancelled');
+  if (!live.length) return 'cancelled';
+  if (live.every((status) => status === live[0])) return live[0];
+  if (live.includes('delayed')) return 'delayed';
+  return live.some((status) => ['shipped', 'partially-shipped', 'delivered'].includes(status)) ? 'partially-shipped' : 'pending';
+};
+
+const pickupAddressOf = (store: Store | undefined, orderId: string): MailingAddress | undefined => {
+  if (!store) return undefined;
+  if (!store.address) {
+    warn(`order "${orderId}" is collected at store ${store.key}, which has no address; left out the address of its pickup.`);
+    return undefined;
+  }
+  // A store is no person; the canonical address still asks for a name, so the store's name goes in as the company.
+  return { ...store.address, firstName: '', lastName: '', company: store.name };
+};
+
+const deliveryOf = (
+  partialDelivery: readonly OrderPosition[],
+  head: OrderHead,
+  orderId: string,
+  window: DeliveryWindow | undefined,
+  shipping: () => MailingAddress | undefined,
+  config: OrderConfig
+): Delivery => {
+  const code = codeOf(partialDelivery[0]!.deliveryCode) || codeOf(head.deliveryCode);
+  const kind = SHIPPING_METHOD_KINDS[code];
+  const byNumber = new Map<string, Tracking[number]>();
+  for (const each of partialDelivery.flatMap(trackingOf)) {
+    const known = byNumber.get(each.number);
+    if (!known) byNumber.set(each.number, each);
+    else if (!known.url && each.url) byNumber.set(each.number, { ...known, url: each.url });
+  }
+  const tracking = [...byNumber.values()];
+  return defined({
+    status: deliveryStatusOfAll(
+      partialDelivery
+        .map((position) => positionDeliveryStatusOf(position.status, config))
+        .filter((status): status is WellKnownDeliveryStatus => status !== undefined)
+    ),
+    shippingMethod:
+      code ? defined({ kind, externalId: code, name: laioutrKeyOf(config.codeMappings?.deliveryCode, code) ?? code }) : undefined,
+    tracking: tracking.length ? tracking : undefined,
+    expectedDelivery: window && { earliest: window.earliest, latest: window.latest },
+    address:
+      kind === 'pickup' ?
+        pickupAddressOf(pickupStoreOf({ deliveryCode: code, placeOfDispatchNumber: head.placeOfDispatchNumber }, orderId, config), orderId)
+      : shipping(),
+    items: partialDelivery.map((position) => ({
+      orderItemId: orderItemIdOf(orderId, position.positionNumber),
+      quantity: quantityOf(position, config),
+    })),
+  });
+};
+
+/**
+ * One delivery for each of MÖVE's partial deliveries, which ship together. The head's expected date holds for all of
+ * them, since MÖVE keeps no date per partial delivery.
+ */
+export const orderDeliveriesOf = (
+  head: OrderHead,
+  orderId: string,
+  positions: readonly OrderPosition[],
+  config: OrderConfig
+): EntityComponentType<typeof OrderDeliveries> => {
+  const partialDeliveries = new Map<number, OrderPosition[]>();
+  for (const position of positions) {
+    partialDeliveries.set(position.partialDeliveryCode, [...(partialDeliveries.get(position.partialDeliveryCode) ?? []), position]);
+  }
+  const window = deliveryWindowOf(head.deliveryDate);
+  let shipping: { address: MailingAddress | undefined } | undefined;
+  const shippingAddress = () => (shipping ??= { address: orderAddressesOf(head, orderId, config).shipping }).address;
+  const deliveries = [...partialDeliveries.entries()].flatMap(([partialDelivery, members]) => {
+    try {
+      return [deliveryOf(members, head, orderId, window, shippingAddress, config)];
+    } catch (error) {
+      warn(`order "${orderId}": left out partial delivery ${partialDelivery}: ${(error as Error)?.message ?? String(error)}`);
+      return [];
+    }
+  });
+  return { deliveries };
+};

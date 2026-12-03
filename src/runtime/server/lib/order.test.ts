@@ -9,6 +9,7 @@ import {
   orderAddressesOf,
   orderBaseOf,
   orderCostOf,
+  orderDeliveriesOf,
   orderDetailsOf,
   orderIdOf,
   orderItemBaseOf,
@@ -51,7 +52,14 @@ const config = (overrides: Partial<OrderConfig> = {}): OrderConfig => ({
   currency: 'EUR',
   amountsWithDecimalPoint: false,
   outstandingSign: 'negative',
-  scheduling: { scope: 'partialDelivery', kitchenStoreKeys: [], skipSupplierNumbers: [], skipAssetCodes: ['T'] },
+  scheduling: {
+    scope: 'partialDelivery',
+    kitchenStoreKeys: [],
+    skipSupplierNumbers: [],
+    skipAssetCodes: ['T'],
+    excludeDeliveryBlocked: true,
+    excludeBooked: true,
+  },
   stores: [pickupStore],
   codeMappings: { country: { DE: 'D' }, salutation: { ms: '1', mr: '2' } },
   ...overrides,
@@ -105,7 +113,7 @@ describe('deliveryStatusOf', () => {
     expect(deliveryStatusOf(code)).toBe('pending');
   });
 
-  // 7 is a delay, not a missed appointment, so the delivery is still in progress.
+  // Only a position tells a delay apart; on the head, 7 is one more stage of a delivery under way.
   it.each([4, 5, 6, 7])('is pending while the goods are in but not yet delivered, for %i', (code) => {
     expect(deliveryStatusOf(code)).toBe('pending');
   });
@@ -148,6 +156,13 @@ describe('orderStateOf', () => {
     expect(orderStateOf(head({ statusOfSalesContract: 4 }), mapped).status).toBe('confirmed');
   });
 
+  it('lets a configured delivery status win over the default', () => {
+    const mapped = config({ codeMappings: { orderDeliveryStatus: { '4': 'on-hold', '8': 'shipped' } } });
+    expect(orderStateOf(head({ statusOfSalesContract: 4 }), mapped).deliveryStatus).toBe('on-hold');
+    expect(orderStateOf(head({ statusOfSalesContract: 8 }), mapped).deliveryStatus).toBe('shipped');
+    expect(orderStateOf(head({ statusOfSalesContract: 9 }), mapped).deliveryStatus).toBe('partially-shipped');
+  });
+
   it('takes the label only from the configured labels', () => {
     const labelled = config({ codeMappings: { statusLabels: { '4': 'Goods received' } } });
     expect(orderStateOf(head({ statusOfSalesContract: 4 }), labelled).statusLabel).toBe('Goods received');
@@ -156,13 +171,22 @@ describe('orderStateOf', () => {
 });
 
 describe('positionDeliveryStatusOf', () => {
-  it('reads a position status like an order status, so 7 stays pending as a delay', () => {
-    expect(positionDeliveryStatusOf('7', config())).toBe('pending');
-    expect(positionDeliveryStatusOf(' 8 ', config())).toBe('delivered');
+  it('reads 7 as a delay, since the goods are not at the pickup location', () => {
+    expect(positionDeliveryStatusOf('7', config())).toBe('delayed');
+  });
+
+  it.each([
+    ['4', 'pending'],
+    ['6', 'pending'],
+    [' 8 ', 'delivered'],
+    ['9', 'partially-shipped'],
+    ['20', 'cancelled'],
+  ])('reads every other position status like an order status, %s as %s', (code, status) => {
+    expect(positionDeliveryStatusOf(code, config())).toBe(status);
   });
 
   it('lets a configured position status win over the default', () => {
-    expect(positionDeliveryStatusOf('7', config({ codeMappings: { positionStatus: { '7': 'delayed' } } }))).toBe('delayed');
+    expect(positionDeliveryStatusOf('7', config({ codeMappings: { positionStatus: { '7': 'pending' } } }))).toBe('pending');
   });
 
   it('knows no status for an empty or unreadable code', () => {
@@ -236,6 +260,34 @@ describe('schedulingOf', () => {
   it('schedules nothing while the order carries the delivery block J', () => {
     expect(schedulingOf(position(), head({ deliveryBlock: 'J' }), config())).toEqual(none);
     expect(schedulingOf(position(), head({ deliveryBlock: 'X' }), config()).deliverySchedulable).toBe(true);
+  });
+
+  it('ignores the delivery block when the retailer does not exclude it', () => {
+    const blocked = head({ deliveryBlock: 'J' });
+    expect(schedulingOf(position(), blocked, scheduling({ excludeDeliveryBlocked: false })).deliverySchedulable).toBe(true);
+    expect(schedulingOf(position(), blocked, scheduling({ excludeDeliveryBlocked: true }))).toEqual(none);
+  });
+
+  it('schedules no delivery that already has a booked date', () => {
+    const booked = position({ scheduledDeliveryDate: 20270120 });
+    expect(schedulingOf(booked, head(), config())).toEqual(none);
+    expect(schedulingOf(booked, head(), scheduling({ excludeBooked: false })).deliverySchedulable).toBe(true);
+  });
+
+  it('schedules no pickup that already has a booked date', () => {
+    const booked = position({ deliveryCode: 'H', dateOfPickup: 20270121 });
+    expect(schedulingOf(booked, head(), config())).toEqual(none);
+    expect(schedulingOf(booked, head(), scheduling({ excludeBooked: false })).pickUpSchedulable).toBe(true);
+  });
+
+  it('counts only the booking of the appointment kind the position has', () => {
+    expect(schedulingOf(position({ dateOfPickup: 20270121 }), head(), config()).deliverySchedulable).toBe(true);
+    expect(schedulingOf(position({ deliveryCode: 'H', scheduledDeliveryDate: 20270120 }), head(), config()).pickUpSchedulable).toBe(true);
+  });
+
+  it('schedules nothing more for a partial delivery one of whose positions is booked', () => {
+    const booked = position({ positionNumber: 2, scheduledDeliveryDate: 20270120 });
+    expect(schedulingOf(position(), head(), config(), [position(), booked])).toEqual(none);
   });
 
   it('never schedules a position of a kitchen store', () => {
@@ -373,7 +425,7 @@ describe('orderDetailsOf', () => {
       deposit: { amount: 100000, currency: 'EUR' },
       depositDueDate: '2026-11-02',
       outstanding: { amount: 149900, currency: 'EUR' },
-      deliveryWindow: { from: '2027-01-18', to: '2027-01-24', precision: 'week' },
+      deliveryWindowPrecision: 'week',
       deliveryBlocked: false,
       kitchenOrder: false,
       placeOfDispatch: { code: 'L', number: 501 },
@@ -384,7 +436,7 @@ describe('orderDetailsOf', () => {
   it('reads financing and a delivery in a third of a month', () => {
     expect(orderDetailsOf(kitchenHead!, '1-700103', config())).toMatchObject({
       financing: { amount: { amount: 1290000, currency: 'EUR' }, rates: 36 },
-      deliveryWindow: { from: '2027-02-11', to: '2027-02-20', precision: 'monthPart' },
+      deliveryWindowPrecision: 'monthPart',
       kitchenOrder: true,
       codes: { assetCode: 'K' },
     });
@@ -392,11 +444,11 @@ describe('orderDetailsOf', () => {
 
   it('reads an exact delivery date and the pickup location', () => {
     expect(orderDetailsOf(pickupHead!, '1-700102', config())).toMatchObject({
-      deliveryWindow: { from: '2026-07-20', to: '2026-07-20', precision: 'day' },
+      deliveryWindowPrecision: 'day',
       placeOfDispatch: {
         code: 'L',
         number: 501,
-        pickupLocation: { storeKey: 501, name: 'Central warehouse', address: pickupStore.address, openingHours: pickupStore.openingHours },
+        pickupLocation: { storeKey: 501, name: 'Central warehouse', openingHours: pickupStore.openingHours },
       },
     });
   });
@@ -478,14 +530,8 @@ describe('orderItemFulfillmentOf', () => {
 describe('orderItemSchedulingOf', () => {
   const all = [sofa!, stool!, assembly!, lamp!];
 
-  it('carries the scheduling flags, the partial delivery, status and tracking of a position', () => {
-    expect(orderItemSchedulingOf(sofa!, deliveryHead!, all, config())).toEqual({
-      deliverySchedulable: true,
-      pickUpSchedulable: false,
-      partialDelivery: 1,
-      deliveryStatus: 'pending',
-      tracking: [{ number: 'TRACK0000001', url: 'https://tracking.example/TRACK0000001' }],
-    });
+  it('carries the scheduling flags of a position', () => {
+    expect(orderItemSchedulingOf(sofa!, deliveryHead!, all, config())).toEqual({ deliverySchedulable: true, pickUpSchedulable: false });
   });
 
   it('carries the booked delivery and pickup dates', () => {
@@ -496,8 +542,104 @@ describe('orderItemSchedulingOf', () => {
     });
   });
 
-  it('keeps both tracking numbers and drops a link that is not a web address', () => {
-    const tracked = position({ outputStruct: [{ trackingNumber1: 'A1', trackingNumber2: 'B2', url: 'javascript:alert(1)' }] });
-    expect(orderItemSchedulingOf(tracked, deliveryHead!, [tracked], config()).tracking).toEqual([{ number: 'A1' }, { number: 'B2' }]);
+});
+
+describe('orderDeliveriesOf', () => {
+  const all = [sofa!, stool!, assembly!, lamp!];
+  const shipping = () => orderAddressesOf(deliveryHead!, '1-700101', config()).shipping;
+
+  it('makes one delivery of each partial delivery, with its method, tracking, window, address and lines', () => {
+    expect(orderDeliveriesOf(deliveryHead!, '1-700101', all, config())).toEqual({
+      deliveries: [
+        {
+          status: 'pending',
+          shippingMethod: { kind: 'local-delivery', externalId: 'C', name: 'C' },
+          tracking: [{ number: 'TRACK0000001', url: 'https://tracking.example/TRACK0000001' }],
+          expectedDelivery: { earliest: '2027-01-18', latest: '2027-01-24' },
+          address: shipping(),
+          items: [
+            { orderItemId: '1-700101-1', quantity: 1 },
+            { orderItemId: '1-700101-2', quantity: 2 },
+            { orderItemId: '1-700101-3', quantity: 1 },
+          ],
+        },
+        {
+          status: 'pending',
+          shippingMethod: { kind: 'pickup', externalId: 'H', name: 'H' },
+          expectedDelivery: { earliest: '2027-01-18', latest: '2027-01-24' },
+          address: { ...pickupStore.address, firstName: '', lastName: '', company: 'Central warehouse' },
+          items: [{ orderItemId: '1-700101-4', quantity: 1 }],
+        },
+      ],
+    });
+  });
+
+  it('names the method by the Laioutr key the delivery code is mapped from', () => {
+    const mapped = config({ codeMappings: { ...config().codeMappings, deliveryCode: { 'own-van': 'C' } } });
+    const [delivery] = orderDeliveriesOf(deliveryHead!, '1-700101', [sofa!], mapped).deliveries;
+    expect(delivery!.shippingMethod).toEqual({ kind: 'local-delivery', externalId: 'C', name: 'own-van' });
+  });
+
+  it('reads a position without a delivery code by the code of the order', () => {
+    const [delivery] = orderDeliveriesOf(pickupHead!, '1-700102', [position({ deliveryCode: '' })], config()).deliveries;
+    expect(delivery!.shippingMethod).toEqual({ kind: 'pickup', externalId: 'H', name: 'H' });
+  });
+
+  it('passes on a delivery code it does not know, without a kind', () => {
+    const [delivery] = orderDeliveriesOf(deliveryHead!, '1-700101', [position({ deliveryCode: 'P' })], config()).deliveries;
+    expect(delivery!.shippingMethod).toEqual({ externalId: 'P', name: 'P' });
+  });
+
+  it('gathers the tracking of every position of a delivery once', () => {
+    const second = position({
+      positionNumber: 2,
+      outputStruct: [{ trackingNumber1: 'TRACK0000001', trackingNumber2: 'TRACK0000002', url: 'javascript:alert(1)' }],
+    });
+    const [delivery] = orderDeliveriesOf(deliveryHead!, '1-700101', [position(), second], config()).deliveries;
+    expect(delivery!.tracking).toEqual([
+      { number: 'TRACK0000001', url: 'https://tracking.example/TRACK0000001' },
+      { number: 'TRACK0000002' },
+    ]);
+  });
+
+  it.each([
+    ['delayed', ['4', '7']],
+    ['partially-shipped', ['8', '4']],
+    ['delivered', ['8', '10']],
+    ['delivered', ['8', '20']],
+    ['cancelled', ['20', '20']],
+  ])('reads %s from position statuses %j', (status, codes) => {
+    const positions = codes.map((code, index) => position({ positionNumber: index + 1, status: code }));
+    expect(orderDeliveriesOf(deliveryHead!, '1-700101', positions, config()).deliveries[0]!.status).toBe(status);
+  });
+
+  it('has no status when no position status is readable', () => {
+    const [delivery] = orderDeliveriesOf(deliveryHead!, '1-700101', [position({ status: '' })], config()).deliveries;
+    expect(delivery).not.toHaveProperty('status');
+  });
+
+  it('leaves out the address of a pickup whose store it does not know, and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [delivery] = orderDeliveriesOf(deliveryHead!, '1-700101', [lamp!], config({ stores: [] })).deliveries;
+    expect(delivery).not.toHaveProperty('address');
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/1-700101.*H501/));
+  });
+
+  it('leaves out only the delivery whose positions it cannot read, and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = { ...lamp!, quantity: '' };
+    const { deliveries } = orderDeliveriesOf(deliveryHead!, '1-700101', [sofa!, broken], config());
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]!.items).toEqual([{ orderItemId: '1-700101-1', quantity: 1 }]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/1-700101.*partial delivery 2/));
+  });
+
+  it('has no window without a readable delivery date', () => {
+    const [delivery] = orderDeliveriesOf(head({ deliveryDate: 0 }), '1-700101', [sofa!], config()).deliveries;
+    expect(delivery).not.toHaveProperty('expectedDelivery');
+  });
+
+  it('has no deliveries without positions', () => {
+    expect(orderDeliveriesOf(kitchenHead!, '1-700103', [], config())).toEqual({ deliveries: [] });
   });
 });

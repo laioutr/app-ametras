@@ -65,17 +65,22 @@ is not found. Nothing is cached: the data belongs to one visitor.
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `ecommerce/order/all`, `ecommerce/order/by-id`                    | The customer's orders, newest first, id `<contract type>-<contract number>`                     |
 | `Order.base`, `state`, `cost`, `addresses`                        | Number and placement time, status from MÖVE's order status, invoice total, billing and delivery |
-| `Order.ametrasDetails`                                            | Deposit, open amount, financing, delivery window, delivery block, place of dispatch and codes   |
+| `Order.deliveries`                                                | One delivery per partial delivery: status, method, tracking, expected window, address and lines |
+| `Order.ametrasDetails`                                            | Deposit, open amount, financing, window precision, delivery block, place of dispatch and codes  |
 | `ecommerce/order/items` → `OrderItem.base`, `cost`, `fulfillment` | The positions, id `<order id>-<position number>`; a kitchen order lists none                    |
-| `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, booked dates, partial delivery, status and tracking |
+| `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, and the dates already booked                        |
 | `ecommerce/order-item/product-variant`                            | The variant of an article position, id `NNNNNNN-NN`                                             |
 
-`codeMappings.orderStatus` and `positionStatus` replace the documented status meanings, and `codeMappings.statusLabels`
-supplies the label an order shows; without one, none is shown. A pickup shows the store whose `dispatchKeys` list its
-delivery code and place-of-dispatch number, such as `H501`, with that store's `address` and `openingHours`. A position
-can be scheduled when its goods are in and not yet dispatched, it is a delivery (`C`, `F`) or pickup (`H`, `Z`), the
-order carries no delivery block `J`, and every position that ships with it, by partial delivery or with
-`scheduling.scope: "order"` the whole order, is ready too; positions of a skipped supplier or asset code do not count.
+`codeMappings.orderStatus`, `orderDeliveryStatus` and `positionStatus` replace the documented status meanings, and
+`codeMappings.statusLabels` supplies the label an order shows; without one, none is shown. A position status 7 reads as
+`delayed`, since its goods are not at the pickup location yet. A delivery's method is `local-delivery` for `C` and `F`
+and `pickup` for `H` and `Z`, named by the `codeMappings.deliveryCode` key of its code. A pickup is addressed to the
+store whose `dispatchKeys` list its delivery code and place-of-dispatch number, such as `H501`; `ametrasDetails` adds
+that store's `openingHours`. A position can be scheduled when its goods are in and not yet dispatched, it is a delivery
+(`C`, `F`) or pickup (`H`, `Z`) not yet booked, the order carries no delivery block `J`, and every position that ships
+with it, by partial delivery or with `scheduling.scope: "order"` the whole order, is ready too; positions of a skipped
+supplier or asset code do not count. `scheduling.excludeDeliveryBlocked: false` ignores the block, and
+`scheduling.excludeBooked: false` lets a booked appointment be booked again.
 
 ## Development
 

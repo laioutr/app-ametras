@@ -15,6 +15,8 @@ export interface AmetrasCodeMappings {
   position?: { priceCode?: string; planningCode?: string; code1?: string };
   /** MÖVE order status code to the canonical order status, in place of the documented meaning. */
   orderStatus?: Record<string, string>;
+  /** MÖVE order status code to the canonical delivery status of the whole order, in place of the documented meaning. */
+  orderDeliveryStatus?: Record<string, string>;
   /** MÖVE position status code to the canonical delivery status, in place of the documented meaning. */
   positionStatus?: Record<string, string>;
   /** MÖVE order status code to the label an order shows as its status. */
@@ -55,6 +57,10 @@ export interface AmetrasSchedulingOptions {
   skipSupplierNumbers?: number[];
   /** Asset codes whose positions do not count. Defaults to `['T']`. */
   skipAssetCodes?: string[];
+  /** Whether MÖVE's delivery block J on the order holds back every appointment. Defaults to `true`. */
+  excludeDeliveryBlocked?: boolean;
+  /** Whether a position whose delivery or pickup date is already booked is closed to a new booking. Defaults to `true`. */
+  excludeBooked?: boolean;
 }
 
 export const DEFAULT_SKIP_ASSET_CODES: readonly string[] = ['T'];
