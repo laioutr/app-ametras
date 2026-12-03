@@ -13,4 +13,9 @@ describe('ssr', async () => {
     // The fixture renders `<LfcApp />`, so frontend-core's generator tag proves the module booted with it.
     expect(html).toContain('<meta name="generator" content="Laioutr">');
   });
+
+  it('serves the app logo under its own path', async () => {
+    const svg = await $fetch<string>('/app-ametras/logo.svg', { responseType: 'text' });
+    expect(svg).toContain('<svg');
+  });
 });

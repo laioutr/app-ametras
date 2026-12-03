@@ -4,6 +4,7 @@ import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/conf
 import { registerLaioutrApp } from '@laioutr-core/kit';
 import type { AmetrasCodeMappings, AmetrasFeature, AmetrasStore } from './runtime/shared/config';
 import type { Nuxt } from '@nuxt/schema';
+import type { H3Event } from 'h3';
 import { name, version } from '../package.json';
 
 /** The options a project sets for this app, from Cockpit through `laioutr.manifest.json`. */
@@ -42,6 +43,16 @@ export interface ModuleOptions {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface RuntimeConfigModulePrivate extends ModuleOptions {}
 
+declare module 'nitropack' {
+  interface NitroRuntimeHooks {
+    /**
+     * Bail: the project's identity provider sets `result.value` to the MÖVE customer number of the signed-in visitor.
+     * Left unset, the visitor is a guest and every handler that needs a customer answers as unauthenticated.
+     */
+    'ametras:customer:resolve': (payload: { event: H3Event; result: { value?: number } }) => void | Promise<void>;
+  }
+}
+
 const CONFIG_KEY = 'ametras';
 
 export default defineNuxtModule<Partial<ModuleOptions>>({
@@ -77,6 +88,10 @@ export default defineNuxtModule<Partial<ModuleOptions>>({
     const resolveRuntimeModule = (path: string) => resolve('./runtime', path);
 
     nuxt.options.build.transpile.push(resolve('./runtime'));
+
+    // Served from the site root; everything in it sits under `app-ametras/`.
+    nuxt.options.nitro.publicAssets ??= [];
+    nuxt.options.nitro.publicAssets.push({ dir: resolveRuntimeModule('./app/public'), maxAge: 60 * 60 * 24 * 7 });
 
     nuxt.options.runtimeConfig[CONFIG_KEY] = defu(nuxt.options.runtimeConfig[CONFIG_KEY] as Parameters<typeof defu>[0], options);
 
