@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mapWithConcurrency, resolvePerVariant, VARIANT_CONCURRENCY } from './per-variant';
+import { mapWithConcurrency, MOEVE_CONCURRENCY, resolvePerVariant } from './per-variant';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,7 +30,7 @@ describe('mapWithConcurrency', () => {
 
 describe('resolvePerVariant', () => {
   it('calls MÖVE with the article of each variant, five at a time', async () => {
-    expect(VARIANT_CONCURRENCY).toBe(5);
+    expect(MOEVE_CONCURRENCY).toBe(5);
     let inFlight = 0;
     let peak = 0;
     const ids = Array.from({ length: 9 }, (_, index) => `000000${index}-01`);

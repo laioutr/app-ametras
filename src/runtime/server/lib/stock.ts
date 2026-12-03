@@ -66,11 +66,13 @@ const isBlocked = (code: string | undefined, config: StockConfig) => {
   return !!value && config.orderBlockCodes.includes(value);
 };
 
-/** Stock sells first; without it, stock on order can be bought ahead unless an order block forbids ordering. */
-export const statusOf = (stock: { available: number; ordered: number; blocked: boolean }): AvailabilityStatus => {
+/**
+ * Stock on hand sells regardless of a block. Without stock the article is ordered from the supplier, which only a
+ * configured order-block code forbids: MÖVE's order block is the one signal of orderability.
+ */
+export const statusOf = (stock: { available: number; blocked: boolean }): AvailabilityStatus => {
   if (stock.available > 0) return 'inStock';
-  if (!stock.blocked && stock.ordered > 0) return 'backorder';
-  return 'outOfStock';
+  return stock.blocked ? 'outOfStock' : 'backorder';
 };
 
 /** The variant's availability across the counted stores; `undefined` when MÖVE has no stock rows for it. */
@@ -78,10 +80,9 @@ export const availabilityOf = (rows: readonly StockRow[], config: StockConfig): 
   if (!rows.length) return undefined;
   const groups = countedGroups(rows, config);
   const available = sum(groups.map((group) => sellable(group.rows, group.safetyStock, config)));
-  const ordered = sum(groups.flatMap((group) => group.rows.map((row) => quantityOf(row.orderStock, config))));
   // The block is a property of the article; any row carrying it is enough.
   const blocked = rows.some((row) => isBlocked(row.orderBlock, config));
-  const status = statusOf({ available, ordered, blocked });
+  const status = statusOf({ available, blocked });
   return { status, quantity: status === 'inStock' ? available : 0 };
 };
 
@@ -95,7 +96,7 @@ export const stockLevelOf = (
   // Blocked stock is in the store although it cannot be sold, so it counts as on hand.
   const onHand = Math.max(0, sum(rows.map((row) => quantityOf(row.availableStock, config) + quantityOf(row.blockedStock, config))));
   const blocked = rows.some((row) => isBlocked(row.orderBlock, config));
-  return { status: statusOf({ available, ordered: incoming, blocked }), onHand, available, incoming };
+  return { status: statusOf({ available, blocked }), onHand, available, incoming };
 };
 
 export const reservedOf = (rows: readonly OutputFetchItemReservation[], config: StockConfig): number =>

@@ -49,8 +49,8 @@ at a time. Variant ids are MÖVE article ids, `NNNNNNN-NN`; any other id is left
 | `ProductVariant.ametrasReservations`, `ametrasStockHierarchy` | Reserved units; stock by MÖVE's debit hierarchy                                         | 60 s   |
 | `ProductVariant.ametrasIncomingStock`                         | Purchase order positions with their delivery dates                                      | 10 min |
 
-A variant is in stock while any is available, on backorder while stock is on order and no order-block code forbids
-ordering, and out of stock otherwise.
+A variant is in stock while any is available, even under an order block. Without stock it is on backorder, since it
+can be ordered from the supplier, unless one of the `orderBlockCodes` forbids ordering; then it is out of stock.
 
 ## Development
 

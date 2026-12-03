@@ -1,7 +1,7 @@
 import { parseVariantId } from './variant-id';
 
-/** MÖVE has no call for several articles at once, so a page of variants becomes one call each, this many at a time. */
-export const VARIANT_CONCURRENCY = 5;
+/** MÖVE calls one handler keeps in flight. `fetchItem` and the other per-article operations take one variant each. */
+export const MOEVE_CONCURRENCY = 5;
 
 export const mapWithConcurrency = async <I, O>(items: readonly I[], limit: number, run: (item: I) => Promise<O>): Promise<O[]> => {
   const results = Array.from<O>({ length: items.length });
@@ -32,7 +32,7 @@ export const resolvePerVariant = async <T>(
   run: (article: MoeveArticle) => Promise<T | undefined>
 ): Promise<Map<string, T>> => {
   const resolved = new Map<string, T>();
-  await mapWithConcurrency(variantIds, VARIANT_CONCURRENCY, async (variantId) => {
+  await mapWithConcurrency(variantIds, MOEVE_CONCURRENCY, async (variantId) => {
     const article = parseVariantId(variantId);
     if (!article) {
       console.warn(`[ametras] ${label}: left out variant "${variantId}", whose id is no MÖVE article id (NNNNNNN-NN).`);

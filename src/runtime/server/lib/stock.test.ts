@@ -46,18 +46,20 @@ describe('availabilityOf', () => {
     expect(availabilityOf([row({ availableStock: '0', orderStock: '200' })], config())).toEqual({ status: 'backorder', quantity: 0 });
   });
 
-  it('is out of stock when nothing is available and nothing is on order', () => {
-    expect(availabilityOf([row()], config())).toEqual({ status: 'outOfStock', quantity: 0 });
+  it('stays orderable on backorder with nothing available or on order when no block code applies', () => {
+    expect(availabilityOf([row()], config())).toEqual({ status: 'backorder', quantity: 0 });
   });
 
   it('is out of stock when nothing is available and an order-block code forbids ordering', () => {
     expect(availabilityOf([row({ orderStock: '200', orderBlock: 'J' })], config())).toEqual({ status: 'outOfStock', quantity: 0 });
+    expect(availabilityOf([row({ orderBlock: 'J' })], config())).toEqual({ status: 'outOfStock', quantity: 0 });
   });
 
-  it('turns 0 available into out of stock for each configured order-block code', () => {
+  it('turns 0 available into out of stock for each configured order-block code, and only for those', () => {
     const retailer = config({ orderBlockCodes: ['K', 'V'] });
-    expect(availabilityOf([row({ orderStock: '200', orderBlock: 'V' })], retailer)?.status).toBe('outOfStock');
-    expect(availabilityOf([row({ orderStock: '200', orderBlock: 'J' })], retailer)?.status).toBe('backorder');
+    expect(availabilityOf([row({ orderBlock: 'K' })], retailer)?.status).toBe('outOfStock');
+    expect(availabilityOf([row({ orderBlock: 'V' })], retailer)?.status).toBe('outOfStock');
+    expect(availabilityOf([row({ orderBlock: 'J' })], retailer)?.status).toBe('backorder');
   });
 
   it('still sells what is in stock when ordering is blocked', () => {
@@ -85,9 +87,9 @@ describe('availabilityOf', () => {
     expect(availabilityOf(rows, config({ stores }))).toEqual({ status: 'inStock', quantity: 4 });
   });
 
-  it('is out of stock when safety stock holds back everything there is', () => {
+  it('is on backorder when safety stock holds back everything there is', () => {
     expect(availabilityOf([row({ availableStock: '200' })], config({ stores: [{ ...warehouse, safetyStock: 2 }] }))).toEqual({
-      status: 'outOfStock',
+      status: 'backorder',
       quantity: 0,
     });
   });
@@ -140,9 +142,10 @@ describe('stockLevelOf', () => {
   });
 
   it('applies the same order rules as the variant', () => {
-    expect(stockLevelOf([row({ orderStock: '100' })], warehouse, config()).status).toBe('backorder');
+    expect(stockLevelOf([row()], warehouse, config()).status).toBe('backorder');
     expect(stockLevelOf([row({ orderStock: '100', orderBlock: 'J' })], warehouse, config()).status).toBe('outOfStock');
-    expect(stockLevelOf([], warehouse, config())).toEqual({ status: 'outOfStock', onHand: 0, available: 0, incoming: 0 });
+    expect(stockLevelOf([row({ availableStock: '100', orderBlock: 'J' })], warehouse, config()).status).toBe('inStock');
+    expect(stockLevelOf([], warehouse, config())).toEqual({ status: 'backorder', onHand: 0, available: 0, incoming: 0 });
   });
 });
 
