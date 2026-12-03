@@ -30,6 +30,13 @@
             "default": "Laioutr"
           },
           {
+            "name": "userName",
+            "type": "text",
+            "label": "User name",
+            "description": "The user MÖVE's session request signs in as, as the retailer's MÖVE operator provides it.",
+            "required": true
+          },
+          {
             "name": "defaultStoreKey",
             "type": "number",
             "label": "Default store key",

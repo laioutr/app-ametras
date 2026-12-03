@@ -40,6 +40,19 @@
             <xs:element name="count" type="xs:int"/>
             <xs:element minOccurs="0" name="label" type="xs:string"/>
             <xs:element maxOccurs="unbounded" minOccurs="0" name="tags" nillable="true" type="xs:string"/>
+            <xs:element minOccurs="0" name="owner" type="tns:miniOwner"/>
+            <xs:element maxOccurs="unbounded" minOccurs="0" name="parts" nillable="true" type="tns:miniPart"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="miniOwner">
+        <xs:sequence>
+            <xs:element name="ownerNumber" type="xs:int"/>
+            <xs:element minOccurs="0" name="name" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="miniPart">
+        <xs:sequence>
+            <xs:element minOccurs="0" name="label" type="xs:string"/>
         </xs:sequence>
     </xs:complexType>
     <xs:complexType name="inputStoreNote">

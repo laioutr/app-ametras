@@ -7,6 +7,7 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   endpoint: true,
   companyId: true,
   dialogName: true,
+  userName: true,
   defaultStoreKey: true,
   currency: true,
   amountsWithDecimalPoint: true,

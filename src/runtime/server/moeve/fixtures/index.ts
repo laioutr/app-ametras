@@ -1,0 +1,13 @@
+import echo from './get_echo.json';
+
+/** What `call` returns for the operation, plus the exceptions MÖVE would send with it. */
+export interface MoeveFixture {
+  output: unknown[];
+  loopId?: string;
+  exception?: { code: number; message?: string }[];
+}
+
+// Imported statically, so the fixtures are bundled with the server and nothing reads the file system at runtime.
+export const moeveFixtures: Partial<Record<string, MoeveFixture>> = {
+  get_echo: echo,
+};

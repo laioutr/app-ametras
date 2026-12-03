@@ -43,10 +43,11 @@ export const assertLiveConnection = (input: {
   transport: 'live' | 'fixtures';
   endpoint?: string;
   companyId?: number;
+  userName?: string;
   isBuilderPrepare: boolean;
 }): void => {
   if (input.transport !== 'live' || input.isBuilderPrepare) return;
-  for (const option of ['endpoint', 'companyId'] as const) {
+  for (const option of ['endpoint', 'companyId', 'userName'] as const) {
     if (!input[option]) {
       throw new Error(
         `${input.appName}: the option "${option}" is required when transport is "live". Set it in the app settings or use transport "fixtures".`

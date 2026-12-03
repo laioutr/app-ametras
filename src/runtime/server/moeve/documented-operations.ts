@@ -62,3 +62,11 @@ export interface DocumentedOperationTypes {
   createCustomer002: { input: InputCreateCustomer; output: OutputCreateCustomer };
   changeCustomer002: { input: InputChangeCustomer; output: undefined };
 }
+
+// The runtime counterpart of the output types above, for reading responses.
+export const documentedOutputTypes: Record<DocumentedOperation, string | undefined> = {
+  checkCustomerLogin002: 'OutputCheckCustomerLogin',
+  checkMailLogin003: 'OutputCheckMailLogin002',
+  createCustomer002: 'OutputCreateCustomer',
+  changeCustomer002: undefined,
+};

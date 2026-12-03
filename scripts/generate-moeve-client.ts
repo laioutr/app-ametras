@@ -234,18 +234,69 @@ const emitTypes = (operations: OperationShape[], complexTypes: Map<string, XsdCo
   ].join('\n');
 };
 
-export const generateMoeveClient = (wsdlPath: string): { operations: string; types: string } => {
+// The client reads responses without the schema, so it needs at runtime what the types say only at compile time:
+// which fields repeat, which nest another type and which are xs:int. Only types a response can carry are listed.
+const emitShapes = (operations: OperationShape[], complexTypes: Map<string, XsdComplexType>) => {
+  const names = interfaceNames([...complexTypes.keys()]);
+  const reachable = new Set<string>();
+  const visit = (qname: string) => {
+    const name = local(qname);
+    if (!qname.startsWith('tns:') || reachable.has(name)) return;
+    reachable.add(name);
+    for (const element of elementsOf(complexTypes.get(name)!)) visit(element['@_type']);
+  };
+  for (const op of operations) {
+    if (op.scalar) continue;
+    for (const element of elementsOf(complexTypes.get(op.wrapper!)!)) {
+      if (element['@_name'] !== op.input) visit(element['@_type']);
+    }
+  }
+  const describe = (element: XsdElement, owner: string) => {
+    const scalar = scalarOf(element['@_type'], names, owner);
+    let base = scalar === 'number' ? 'int' : 'text';
+    if (element['@_type'].startsWith('tns:')) base = scalar;
+    return element['@_maxOccurs'] === 'unbounded' ? `${base}[]` : base;
+  };
+  const entries = [...reachable].sort().flatMap((xsdName) => {
+    const fields = elementsOf(complexTypes.get(xsdName)!)
+      .map((element) => [element['@_name'], describe(element, xsdName)] as const)
+      .filter(([, shape]) => shape !== 'text');
+    if (!fields.length) return [];
+    return [`  ${names.get(xsdName)}: {\n${fields.map(([field, shape]) => `    ${field}: '${shape}',`).join('\n')}\n  },`];
+  });
+  const outputs = operations.filter((op) => op.outputType).map((op) => `  ${op.name}: '${names.get(op.outputType!)}',`);
+  return [
+    HEADER,
+    '',
+    '// Fields not listed are text; `int` is parsed to a number, a type name nests that type, `[]` marks a repeated element.',
+    'export const moeveShapes: Record<string, Record<string, string>> = {',
+    ...entries,
+    '};',
+    '',
+    'export const moeveOutputTypes: Record<string, string> = {',
+    ...outputs,
+    '};',
+    '',
+  ].join('\n');
+};
+
+export const generateMoeveClient = (wsdlPath: string): { operations: string; types: string; shapes: string } => {
   const definitions = parseFile<WsdlDefinitions>(wsdlPath, 'definitions');
   const complexTypes = loadComplexTypes(wsdlPath, definitions);
   const operations = readOperations(definitions, complexTypes).sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  return { operations: emitOperations(operations), types: emitTypes(operations, complexTypes) };
+  return {
+    operations: emitOperations(operations),
+    types: emitTypes(operations, complexTypes),
+    shapes: emitShapes(operations, complexTypes),
+  };
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const [wsdlPath, outDir] = process.argv.slice(2);
   if (!wsdlPath || !outDir) throw new Error('Usage: generate:moeve <path-to-wsdl> <output-dir>');
-  const { operations, types } = generateMoeveClient(resolve(wsdlPath));
+  const { operations, types, shapes } = generateMoeveClient(resolve(wsdlPath));
   mkdirSync(resolve(outDir), { recursive: true });
   writeFileSync(join(resolve(outDir), 'operations.ts'), operations);
   writeFileSync(join(resolve(outDir), 'types.ts'), types);
+  writeFileSync(join(resolve(outDir), 'shapes.ts'), shapes);
 }

@@ -25,6 +25,7 @@ describe('assertLiveConnection', () => {
     transport: 'live' as const,
     endpoint: 'https://gateway.example',
     companyId: 1,
+    userName: 'WEBSHOP',
     isBuilderPrepare: false,
   };
 
@@ -42,12 +43,21 @@ describe('assertLiveConnection', () => {
     expect(() => assertLiveConnection({ ...live, companyId: 0 })).toThrow(/"companyId"/);
   });
 
+  it('names the option and the app when the user name is missing', () => {
+    expect(() => assertLiveConnection({ ...live, userName: undefined })).toThrow(/@laioutr-app\/ametras.*"userName"/);
+    expect(() => assertLiveConnection({ ...live, userName: '' })).toThrow(/"userName"/);
+  });
+
   it('asks for nothing under fixtures', () => {
-    expect(() => assertLiveConnection({ ...live, transport: 'fixtures', endpoint: undefined, companyId: undefined })).not.toThrow();
+    expect(() =>
+      assertLiveConnection({ ...live, transport: 'fixtures', endpoint: undefined, companyId: undefined, userName: undefined })
+    ).not.toThrow();
   });
 
   it('lets only the module builder boot the package without a connection', () => {
-    expect(() => assertLiveConnection({ ...live, endpoint: undefined, companyId: undefined, isBuilderPrepare: true })).not.toThrow();
+    expect(() =>
+      assertLiveConnection({ ...live, endpoint: undefined, companyId: undefined, userName: undefined, isBuilderPrepare: true })
+    ).not.toThrow();
     expect(() => assertLiveConnection({ ...live, endpoint: undefined, isBuilderPrepare: false })).toThrow();
   });
 });

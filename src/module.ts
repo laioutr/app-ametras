@@ -14,6 +14,8 @@ export interface ModuleOptions {
   companyId: number;
   /** The dialog name MÖVE records on every request this app sends. */
   dialogName: string;
+  /** The user MÖVE's session request signs in as. Required unless `transport` is `fixtures`. */
+  userName: string;
   /** The MÖVE store a request without a store of its own is booked to. */
   defaultStoreKey: number;
   /** ISO 4217 currency of every amount. */
@@ -67,6 +69,7 @@ export default defineNuxtModule<Partial<ModuleOptions>>({
       transport: options.transport,
       endpoint: options.endpoint,
       companyId: options.companyId,
+      userName: options.userName,
       isBuilderPrepare,
     });
 
