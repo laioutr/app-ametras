@@ -16,6 +16,8 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   mandatoryFields: true,
   codeMappings: true,
   stores: true,
+  orderBlockCodes: true,
+  handlingDays: true,
   transport: true,
   timeoutMs: true,
 };
@@ -36,6 +38,12 @@ describe('laioutr.manifest.json', () => {
         .filter((key) => !NOT_IN_MANIFEST.includes(key as keyof ModuleOptions))
         .sort()
     );
+  });
+
+  it('shows an example in the description of every retailer setting', () => {
+    const retailer = manifest.configSettings.sections.find((section) => section.label === 'Retailer setup');
+    for (const field of retailer?.fields ?? []) expect(field.description, field.name).toMatch(/Example: [[{]/);
+    expect(retailer?.fields.map((field) => field.name)).toEqual(expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays']));
   });
 
   it('keeps the gateway headers, and only them, secret', () => {

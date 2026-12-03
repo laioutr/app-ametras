@@ -1,0 +1,49 @@
+{
+  "output": [
+    {
+      "itemNumber": 1000001,
+      "itemVersion": 1,
+      "storeKey": 501,
+      "outputStruct": [
+        {
+          "availableStock": "300",
+          "blockedStock": "100",
+          "numberOfStorehouseLocation": 501,
+          "orderBlock": "",
+          "orderStock": "0",
+          "storehouseLocationCode": "L"
+        }
+      ]
+    },
+    {
+      "itemNumber": 1000001,
+      "itemVersion": 1,
+      "storeKey": 502,
+      "outputStruct": [
+        {
+          "availableStock": "100",
+          "blockedStock": "0",
+          "numberOfStorehouseLocation": 502,
+          "orderBlock": "",
+          "orderStock": "0",
+          "storehouseLocationCode": "S"
+        }
+      ]
+    },
+    {
+      "itemNumber": 1000001,
+      "itemVersion": 1,
+      "storeKey": 503,
+      "outputStruct": [
+        {
+          "availableStock": "0",
+          "blockedStock": "0",
+          "numberOfStorehouseLocation": 503,
+          "orderBlock": "",
+          "orderStock": "500",
+          "storehouseLocationCode": "L"
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,8 @@
+import fetchItem from './fetchItem.json';
+import fetchItemReservation from './fetchItemReservation.json';
+import fetchItemStores from './fetchItemStores.json';
+import fetchPositionsOfStock from './fetchPositionsOfStock.json';
+import fetchStockInformationDebitHierarchy from './fetchStockInformationDebitHierarchy.json';
 import echo from './get_echo.json';
 
 /** What `call` returns for the operation, plus the exceptions MÖVE would send with it. */
@@ -9,5 +14,10 @@ export interface MoeveFixture {
 
 // Imported statically, so the fixtures are bundled with the server and nothing reads the file system at runtime.
 export const moeveFixtures: Partial<Record<string, MoeveFixture>> = {
+  fetchItem,
+  fetchItemReservation,
+  fetchItemStores,
+  fetchPositionsOfStock,
+  fetchStockInformationDebitHierarchy,
   get_echo: echo,
 };

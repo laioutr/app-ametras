@@ -28,11 +28,29 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 | Timeout in milliseconds       | Defaults to 8000.                                                           |
 
 **Retailer setup**, each a JSON value: `features` (switch MÖVE features on or off), `mandatoryFields`
-(fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes) and `stores`
-(warehouses and showrooms by MÖVE store key). The Cockpit shows the expected shape beside each field.
+(fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes), `stores`
+(warehouses and showrooms by MÖVE store key, with their storehouse letter and safety stock), `orderBlockCodes`
+(MÖVE order-block values that mean "cannot be ordered", default `["J"]`) and `handlingDays` (working days from stock
+to dispatch per delivery type). The Cockpit shows the expected shape beside each field.
 
 The module refuses to start without a gateway URL and a company id. The `transport` module option set to
 `fixtures` answers from synthetic data and is meant for development only; the playground uses it.
+
+## Live stock
+
+With the `stock` feature on (the default), the app reads stock live from MÖVE, one call per variant and at most five
+at a time. Variant ids are MÖVE article ids, `NNNNNNN-NN`; any other id is left out with a warning.
+
+| Token                                                         | What it carries                                                                         | Cached |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ |
+| `ProductVariant.availability`                                 | Status and quantity summed over the configured stores, net of each store's safety stock | 30 s   |
+| `ametras/product-variant/stock-levels` → `StockLevel.base`    | Stock per configured store, id `<variant id>@<store key>`                               | 60 s   |
+| `ametras/stock-level/stock-location` → `StockLocation.base`   | The store, from the `stores` setting, id `<store key>`                                  | 1 h    |
+| `ProductVariant.ametrasReservations`, `ametrasStockHierarchy` | Reserved units; stock by MÖVE's debit hierarchy                                         | 60 s   |
+| `ProductVariant.ametrasIncomingStock`                         | Purchase order positions with their delivery dates                                      | 10 min |
+
+A variant is in stock while any is available, on backorder while stock is on order and no order-block code forbids
+ordering, and out of stock otherwise.
 
 ## Development
 

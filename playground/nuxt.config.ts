@@ -13,7 +13,17 @@ laioutrrc.laioutr.projectSecretKey = false;
 
 export default defineNuxtConfig({
   modules: [
-    [srcModule, { transport: 'fixtures' }],
+    [
+      srcModule,
+      {
+        transport: 'fixtures',
+        defaultStoreKey: 501,
+        stores: [
+          { key: 501, name: 'Central warehouse', kind: 'warehouse', storehouseLocationCode: 'L', safetyStock: 1 },
+          { key: 502, name: 'North showroom', kind: 'showroom', storehouseLocationCode: 'S' },
+        ],
+      },
+    ],
     '@pinia/nuxt', // Added to show in devtools
     '@laioutr-core/frontend-core',
     '@laioutr-core/devtools',

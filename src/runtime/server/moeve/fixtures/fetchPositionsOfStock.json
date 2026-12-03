@@ -1,0 +1,50 @@
+{
+  "output": [
+    {
+      "codeOfPlaceOfIncomingDelivery": "L",
+      "dateOfDeliveryNotification": 0,
+      "dateOfExpectedDelivery": 20270003,
+      "dateOfExpectedDeliveryOnConfirmation": 20270120,
+      "dateOfExpectedDeliveryOnNotification": 0,
+      "dateOfExpectedOrderConfirmation": 0,
+      "dateOfOrder": 20261102,
+      "dateOfOrderConfirmation": 20261105,
+      "invoiceDate": 0,
+      "itemPositionNumber": 1,
+      "numberOfPlaceOfIncomingDelivery": 503,
+      "orderNumber": 900001,
+      "quantity": "300",
+      "receiptDate": "",
+      "storehouseLocationCode": "L",
+      "storehouseLocationNumber": 503,
+      "storingPosition1": 0,
+      "storingPosition2": 0,
+      "storingPosition3": 0,
+      "storingPosition4": 0,
+      "typeOfOrder": 1
+    },
+    {
+      "codeOfPlaceOfIncomingDelivery": "L",
+      "dateOfDeliveryNotification": 0,
+      "dateOfExpectedDelivery": 20270252,
+      "dateOfExpectedDeliveryOnConfirmation": 0,
+      "dateOfExpectedDeliveryOnNotification": 0,
+      "dateOfExpectedOrderConfirmation": 0,
+      "dateOfOrder": 20261120,
+      "dateOfOrderConfirmation": 0,
+      "invoiceDate": 0,
+      "itemPositionNumber": 2,
+      "numberOfPlaceOfIncomingDelivery": 503,
+      "orderNumber": 900002,
+      "quantity": "200",
+      "receiptDate": "",
+      "storehouseLocationCode": "L",
+      "storehouseLocationNumber": 503,
+      "storingPosition1": 0,
+      "storingPosition2": 0,
+      "storingPosition3": 0,
+      "storingPosition4": 0,
+      "typeOfOrder": 1
+    }
+  ]
+}

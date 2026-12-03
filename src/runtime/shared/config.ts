@@ -11,12 +11,21 @@ export interface AmetrasCodeMappings {
   position?: { priceCode?: string; planningCode?: string; code1?: string };
 }
 
+export const STORE_KINDS = ['warehouse', 'showroom', 'other'] as const;
+
 export interface AmetrasStore {
+  /** The MÖVE store key, which is also the number MÖVE gives the store's storehouse location. */
   key: number;
   name: string;
-  kind: 'warehouse' | 'showroom' | 'other';
-  locationCode?: string;
+  kind: (typeof STORE_KINDS)[number];
+  /** MÖVE's storehouse letter, such as `L` for a warehouse: a stock row of `L` and 501 belongs to store 501. */
+  storehouseLocationCode?: string;
+  /** Whole units held back from sale at this store. */
+  safetyStock?: number;
 }
+
+/** Order-block values that mean "cannot be ordered" when a retailer sets none of its own. */
+export const DEFAULT_ORDER_BLOCK_CODES: readonly string[] = ['J'];
 
 /** A secret field delivers text, so the headers arrive as a JSON string; a config file may hand an object. */
 export const parseGatewayHeaders = (value: unknown): Record<string, string> | undefined => {

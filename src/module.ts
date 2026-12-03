@@ -33,6 +33,10 @@ export interface ModuleOptions {
   codeMappings?: AmetrasCodeMappings;
   /** The retailer's warehouses and showrooms by MÖVE store key. */
   stores?: AmetrasStore[];
+  /** MÖVE order-block values that mean an article cannot be ordered. Defaults to `['J']`. */
+  orderBlockCodes?: string[];
+  /** Working days from stock to dispatch, per MÖVE delivery type. */
+  handlingDays?: Record<string, number>;
   /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
   transport: 'live' | 'fixtures';
   /** Milliseconds before a MÖVE call is given up. */

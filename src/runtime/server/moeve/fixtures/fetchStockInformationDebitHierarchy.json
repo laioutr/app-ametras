@@ -1,0 +1,16 @@
+{
+  "output": [
+    {
+      "dropshipStock": "0",
+      "exhibitionOrderStock": "0",
+      "exhibitionStock": "100",
+      "funktionOrderLock": "N",
+      "storeExhibitionInternalOrderStock": "0",
+      "totalStockExhibition": "100",
+      "totalStockWarehouse": "300",
+      "warehouseInternalOrderStock": "0",
+      "warehouseOrderStock": "500",
+      "warehouseStock": "300"
+    }
+  ]
+}

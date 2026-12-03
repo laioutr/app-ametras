@@ -1,0 +1,7 @@
+{
+  "output": [
+    { "availableStock": "300", "numberOfStorehouseLocation": 501, "orderBlock": "", "orderStock": "0", "storehouseLocationCode": "L" },
+    { "availableStock": "100", "numberOfStorehouseLocation": 502, "orderBlock": "", "orderStock": "0", "storehouseLocationCode": "S" },
+    { "availableStock": "0", "numberOfStorehouseLocation": 503, "orderBlock": "", "orderStock": "500", "storehouseLocationCode": "L" }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "output": [
+    { "numberOfStorehouseLocation": 501, "quantity": "100", "storehouseLocationCode": "L" },
+    { "numberOfStorehouseLocation": 502, "quantity": "0", "storehouseLocationCode": "S" }
+  ]
+}

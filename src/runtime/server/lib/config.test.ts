@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, isEnabled, moeveClientOf } from './config';
+import { ametrasConfig, defaultStoreKeyOf, isEnabled, moeveClientOf } from './config';
 
 const live = () => ({
   endpoint: 'https://gateway.example/moeve',
@@ -12,6 +12,8 @@ const live = () => ({
   transport: 'live',
   timeoutMs: 8000,
 });
+
+const store = () => ({ key: 501, name: 'Lager', kind: 'warehouse' });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -60,9 +62,53 @@ describe('ametrasConfig', () => {
     ['a currency that is not ISO 4217', { ...live(), currency: '€' }, /"currency"/],
     ['a company that is not a positive integer', { ...live(), companyId: 1.5 }, /"companyId"/],
     ['gateway headers that are not an object', { ...live(), gatewayHeaders: '["x"]' }, /"gatewayHeaders"/],
+    ['stores that are not a list', { ...live(), stores: { key: 1 } }, /"stores"/],
+    ['a store without a numeric key', { ...live(), stores: [{ key: '501', name: 'Lager', kind: 'warehouse' }] }, /"stores\[0\]\.key"/],
+    ['a store without a name', { ...live(), stores: [{ key: 501, kind: 'warehouse' }] }, /"stores\[0\]\.name"/],
+    ['a store of an unknown kind', { ...live(), stores: [{ key: 501, name: 'Lager', kind: 'depot' }] }, /"stores\[0\]\.kind"/],
+    [
+      'the same store key twice',
+      {
+        ...live(),
+        stores: [
+          { ...store(), name: 'A' },
+          { ...store(), name: 'B' },
+        ],
+      },
+      /"stores\[1\]\.key"/,
+    ],
+    ['a negative safety stock', { ...live(), stores: [{ ...store(), safetyStock: -1 }] }, /"stores\[0\]\.safetyStock"/],
+    ['a fractional safety stock', { ...live(), stores: [{ ...store(), safetyStock: 1.5 }] }, /"stores\[0\]\.safetyStock"/],
+    [
+      'an empty storehouse letter',
+      { ...live(), stores: [{ ...store(), storehouseLocationCode: ' ' }] },
+      /"stores\[0\]\.storehouseLocationCode"/,
+    ],
+    ['order-block codes that are not a list of text', { ...live(), orderBlockCodes: 'K' }, /"orderBlockCodes"/],
+    ['an order-block code that is not text', { ...live(), orderBlockCodes: ['K', 1] }, /"orderBlockCodes"/],
+    ['handling days that are not an object', { ...live(), handlingDays: [2] }, /"handlingDays"/],
+    ['handling days that are not whole days', { ...live(), handlingDays: { S: 1.5 } }, /"handlingDays\.S"/],
+    ['negative handling days', { ...live(), handlingDays: { S: -1 } }, /"handlingDays\.S"/],
   ])('fails with the app name on %s', (_case, raw, field) => {
     expect(() => ametrasConfig(raw)).toThrow('@laioutr-app/ametras');
     expect(() => ametrasConfig(raw)).toThrow(field);
+  });
+});
+
+describe('stock settings', () => {
+  it('reads the stores with their safety stock and storehouse letter', () => {
+    const config = ametrasConfig({ ...live(), stores: [{ ...store(), safetyStock: 2, storehouseLocationCode: 'L' }] });
+    expect(config.stores).toEqual([{ key: 501, name: 'Lager', kind: 'warehouse', safetyStock: 2, storehouseLocationCode: 'L' }]);
+  });
+
+  it('blocks ordering on J unless the retailer sets its own codes', () => {
+    expect(ametrasConfig(live()).orderBlockCodes).toEqual(['J']);
+    expect(ametrasConfig({ ...live(), orderBlockCodes: ['K', 'V'] }).orderBlockCodes).toEqual(['K', 'V']);
+  });
+
+  it('reads the handling days per delivery type', () => {
+    expect(ametrasConfig({ ...live(), handlingDays: { S: 3, P: 0 } }).handlingDays).toEqual({ S: 3, P: 0 });
+    expect(ametrasConfig(live()).handlingDays).toBeUndefined();
   });
 });
 
@@ -73,6 +119,18 @@ describe('isEnabled', () => {
     expect(isEnabled(config, 'orders')).toBe(true);
     expect(isEnabled(config, 'coupons')).toBe(true);
     expect(isEnabled(ametrasConfig(live()), 'stock')).toBe(true);
+  });
+});
+
+describe('defaultStoreKeyOf', () => {
+  it('reads the store MÖVE answers stock for', () => {
+    expect(defaultStoreKeyOf(ametrasConfig(live()))).toBe(10);
+  });
+
+  it('fails with the app name when no default store is set', () => {
+    const config = ametrasConfig({ ...live(), defaultStoreKey: undefined });
+    expect(() => defaultStoreKeyOf(config)).toThrow('@laioutr-app/ametras');
+    expect(() => defaultStoreKeyOf(config)).toThrow(/"defaultStoreKey"/);
   });
 });
 

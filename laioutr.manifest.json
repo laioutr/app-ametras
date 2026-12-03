@@ -92,13 +92,25 @@
             "name": "codeMappings",
             "type": "json",
             "label": "Code mappings",
-            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}."
+            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}}."
           },
           {
             "name": "stores",
             "type": "json",
             "label": "Stores",
-            "description": "The retailer's warehouses and showrooms, as a list of {\"key\": 1, \"name\": \"…\", \"kind\": \"warehouse\" | \"showroom\" | \"other\", \"locationCode\": \"…\"}. The key is the MÖVE store key; locationCode is optional."
+            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1}]."
+          },
+          {
+            "name": "orderBlockCodes",
+            "type": "json",
+            "label": "Order-block codes",
+            "description": "MÖVE order-block values that mean an article cannot be ordered, as a list. An article with one of them and nothing in stock is out of stock. Defaults to [\"J\"]. Example: [\"K\", \"V\"]."
+          },
+          {
+            "name": "handlingDays",
+            "type": "json",
+            "label": "Handling days",
+            "description": "Working days (Monday to Friday) from stock to dispatch, per MÖVE delivery type. Used once a variant's delivery type is known. Example: {\"S\": 2, \"P\": 5}."
           }
         ]
       }
