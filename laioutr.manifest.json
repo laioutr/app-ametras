@@ -1,0 +1,100 @@
+{
+  "configSettings": {
+    "menu": {
+      "label": "Ametras MÖVE"
+    },
+    "sections": [
+      {
+        "label": "Connection",
+        "description": "How the storefront reaches the retailer's MÖVE system. MÖVE offers no request that only reads, so this app has no connection test.",
+        "fields": [
+          {
+            "name": "endpoint",
+            "type": "text",
+            "label": "Gateway URL",
+            "description": "The https address of the MÖVE gateway, as the retailer's MÖVE operator provides it.",
+            "required": true
+          },
+          {
+            "name": "companyId",
+            "type": "number",
+            "label": "Company id",
+            "description": "The MÖVE company the storefront trades under.",
+            "required": true
+          },
+          {
+            "name": "dialogName",
+            "type": "text",
+            "label": "Dialog name",
+            "description": "The name MÖVE records on every request this app sends.",
+            "default": "Laioutr"
+          },
+          {
+            "name": "defaultStoreKey",
+            "type": "number",
+            "label": "Default store key",
+            "description": "The MÖVE store a request without a store of its own is booked to.",
+            "required": true
+          },
+          {
+            "name": "currency",
+            "type": "text",
+            "label": "Currency",
+            "description": "ISO 4217 code of every amount, such as EUR.",
+            "default": "EUR"
+          },
+          {
+            "name": "amountsWithDecimalPoint",
+            "type": "checkbox",
+            "label": "Amounts carry a decimal point",
+            "description": "Turn on when MÖVE writes 19.99 where it would otherwise write 1999 for the same price.",
+            "default": false
+          },
+          {
+            "name": "gatewayHeaders",
+            "type": "secret",
+            "label": "Gateway headers",
+            "description": "Headers a gateway in front of MÖVE requires, such as an API key, as a JSON object of header names to values: {\"x-api-key\": \"…\"}. Leave empty when the gateway asks for none."
+          },
+          {
+            "name": "timeoutMs",
+            "type": "number",
+            "label": "Timeout in milliseconds",
+            "description": "How long a call to MÖVE may take before the storefront gives it up.",
+            "default": 8000
+          }
+        ]
+      },
+      {
+        "label": "Retailer setup",
+        "description": "What differs from one retailer's MÖVE to the next. Each setting is a JSON value.",
+        "fields": [
+          {
+            "name": "features",
+            "type": "json",
+            "label": "Features",
+            "description": "Switches MÖVE features on or off, as an object of feature to true or false. Features: stock, orders, appointments, customerCard, coupons, selectionOrders, addressLookup, newsletter. Example: {\"stock\": true, \"orders\": false}."
+          },
+          {
+            "name": "mandatoryFields",
+            "type": "json",
+            "label": "Mandatory fields",
+            "description": "Fields a MÖVE operation insists on, as an object of operation name to a list of field names. Example: {\"CreateCustomer\": [\"Salutation\"]}."
+          },
+          {
+            "name": "codeMappings",
+            "type": "json",
+            "label": "Code mappings",
+            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}."
+          },
+          {
+            "name": "stores",
+            "type": "json",
+            "label": "Stores",
+            "description": "The retailer's warehouses and showrooms, as a list of {\"key\": 1, \"name\": \"…\", \"kind\": \"warehouse\" | \"showroom\" | \"other\", \"locationCode\": \"…\"}. The key is the MÖVE store key; locationCode is optional."
+          }
+        ]
+      }
+    ]
+  }
+}

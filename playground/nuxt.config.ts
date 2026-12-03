@@ -13,7 +13,7 @@ laioutrrc.laioutr.projectSecretKey = false;
 
 export default defineNuxtConfig({
   modules: [
-    srcModule,
+    [srcModule, { transport: 'fixtures' }],
     '@pinia/nuxt', // Added to show in devtools
     '@laioutr-core/frontend-core',
     '@laioutr-core/devtools',

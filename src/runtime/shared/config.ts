@@ -1,0 +1,38 @@
+export type AmetrasFeature =
+  'stock' | 'orders' | 'appointments' | 'customerCard' | 'coupons' | 'selectionOrders' | 'addressLookup' | 'newsletter';
+
+/** Keys are Laioutr-side identifiers, values the MÖVE codes. */
+export interface AmetrasCodeMappings {
+  salutation?: Record<string, string>;
+  country?: Record<string, string>;
+  meansOfPayment?: Record<string, string>;
+  deliveryCode?: Record<string, string>;
+  typeOfDeliveryKey?: Record<string, string>;
+  position?: { priceCode?: string; planningCode?: string; code1?: string };
+}
+
+export interface AmetrasStore {
+  key: number;
+  name: string;
+  kind: 'warehouse' | 'showroom' | 'other';
+  locationCode?: string;
+}
+
+/** A secret field delivers text, so the headers arrive as a JSON string; a config file may hand an object. */
+export const parseGatewayHeaders = (value: unknown): Record<string, string> | undefined => {
+  const fail = () => new Error('The option "gatewayHeaders" must be a JSON object of header names to text values.');
+  if (value === undefined || value === null) return undefined;
+  let parsed = value;
+  if (typeof value === 'string') {
+    if (!value.trim()) return undefined;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw fail();
+    }
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw fail();
+  const entries = Object.entries(parsed);
+  if (entries.some(([, header]) => typeof header !== 'string')) throw fail();
+  return Object.fromEntries(entries) as Record<string, string>;
+};

@@ -1,53 +1,50 @@
-<!--
-Get your module up and running quickly.
-
-Find and replace all on all files (CMD+SHIFT+F):
-- Name: My Laioutr App
-- Package name: my-laioutr-app
-- Description: My new Laioutr App
--->
-
-# My Laioutr App
+# Ametras MÖVE for Laioutr
 
 [![Laioutr][laioutr-src]][laioutr-href]
 [![npm version][npm-version-src]][npm-version-href]
-[![npm downloads][npm-downloads-src]][npm-downloads-href]
 [![License][license-src]][license-href]
 [![Nuxt][nuxt-src]][nuxt-href]
 
-My new [Laioutr](https://laioutr.com) App for doing amazing things using Nuxt.
+A [Laioutr](https://laioutr.com) app that connects a furniture retailer's Ametras MÖVE system to a Laioutr storefront.
+It holds no UI: it provides the data layer, and sections and blocks of other apps bind to it.
 
-See [laioutr.com](https://laioutr.com) for more information about Laioutr.
+## Install
 
-- [✨ &nbsp;Release Notes](/CHANGELOG.md)
-  <!-- - [🏀 Online playground](https://stackblitz.com/github/your-org/my-laioutr-app?file=playground%2Fapp.vue) -->
-  <!-- - [📖 &nbsp;Documentation](https://example.com) -->
+1. Add the package to the project and list it under `apps` in `laioutrrc.json`.
+2. Fill in the settings in the Cockpit, under **Ametras MÖVE**. They are declared in `laioutr.manifest.json`.
 
-## Features
+## Settings
 
-<!-- Highlight some of the features your module provide here -->
+**Connection**
 
-- ⛰ &nbsp;Foo
-- 🚠 &nbsp;Bar
-- 🌲 &nbsp;Baz
+| Setting                       | Meaning                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| Gateway URL, Company id       | Where MÖVE answers and the company the storefront trades under. Required.   |
+| Dialog name                   | The name MÖVE records on every request. Defaults to `Laioutr`.              |
+| Default store key             | The MÖVE store a request without a store of its own is booked to. Required. |
+| Currency                      | ISO 4217 code of every amount. Defaults to `EUR`.                           |
+| Amounts carry a decimal point | For a MÖVE that writes 19.99 where others write 1999.                       |
+| Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires.       |
+| Timeout in milliseconds       | Defaults to 8000.                                                           |
 
-## Quick Setup
+**Retailer setup**, each a JSON value: `features` (switch MÖVE features on or off), `mandatoryFields`
+(fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes) and `stores`
+(warehouses and showrooms by MÖVE store key). The Cockpit shows the expected shape beside each field.
 
-Requires Node.js 22.12 or newer and pnpm 10 or newer. The committed `.npmrc` maps the Laioutr scopes to [npm.laioutr.cloud](https://npm.laioutr.cloud).
+The module refuses to start without a gateway URL and a company id. The `transport` module option set to
+`fixtures` answers from synthetic data and is meant for development only; the playground uses it.
 
-1. `npm login --registry https://npm.laioutr.cloud` — once per machine; the token goes to your user `~/.npmrc`. See the [Laioutr NPM Guide](https://docs.laioutr.com/cockpit/project-settings/npm).
-2. `pnpm install`
-3. `pnpm rc:fetch -p <organization slug>/<project slug> -s <project secret key>` — writes `laioutrrc.json` with your project's configuration. Until then, the playground runs on placeholder content from `playground/fixtures/laioutrrc.json`.
-   The playground installs every app listed in its `apps`, so add the ones your project uses besides `@laioutr-app/ui`: `pnpm add -D <package>`.
-4. `pnpm dev` — starts the playground on http://localhost:3000.
+## Development
 
-That's it! You can now use My Laioutr App in your [Laioutr Frontend](https://laioutr.com) ✨
+Requires Node.js 22.13 or newer and pnpm 10 or newer. The committed `.npmrc` maps the Laioutr scopes to
+[npm.laioutr.cloud](https://npm.laioutr.cloud); log in once with `npm login --registry https://npm.laioutr.cloud`.
 
-You can find a thorough guide on getting started with Laioutr development in our [developer guide](https://docs.laioutr.com/getting-started/next-steps/local-setup).
-
-## Linting and Formatting
-
-We use ESLint and Prettier to lint and format the code. This repository contains opinionated configurations for both tools. You can, of course, replace them with your own configurations.
+```bash
+pnpm install
+pnpm dev:prepare   # before lint and typecheck
+pnpm dev           # the playground on http://localhost:3000
+pnpm test
+```
 
 ## Publishing
 
@@ -100,12 +97,10 @@ Follow the [setup guide](https://docs.laioutr.com/getting-started/next-steps/loc
 
 <!-- Badges -->
 
-[npm-version-src]: https://img.shields.io/npm/v/my-laioutr-app/latest.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-version-href]: https://npmjs.com/package/my-laioutr-app
-[npm-downloads-src]: https://img.shields.io/npm/dm/my-laioutr-app.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-downloads-href]: https://npm.chart.dev/my-laioutr-app
-[license-src]: https://img.shields.io/npm/l/my-laioutr-app.svg?style=flat&colorA=020420&colorB=00DC82
-[license-href]: https://npmjs.com/package/my-laioutr-app
+[npm-version-src]: https://img.shields.io/npm/v/@laioutr-app/ametras/latest.svg?style=flat&colorA=020420&colorB=00DC82
+[npm-version-href]: https://npmjs.com/package/@laioutr-app/ametras
+[license-src]: https://img.shields.io/npm/l/@laioutr-app/ametras.svg?style=flat&colorA=020420&colorB=00DC82
+[license-href]: https://npmjs.com/package/@laioutr-app/ametras
 [nuxt-src]: https://img.shields.io/badge/Nuxt-020420?logo=nuxt.js
 [nuxt-href]: https://nuxt.com
 [laioutr-src]: https://img.shields.io/badge/%F0%9F%A6%99_Laioutr_App-702DCE

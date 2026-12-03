@@ -1,43 +1,82 @@
-/* eslint-disable @typescript-eslint/no-empty-object-type */
 import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
 import { defu } from 'defu';
+import { parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
+import type { AmetrasCodeMappings, AmetrasFeature, AmetrasStore } from './runtime/shared/config';
 import type { Nuxt } from '@nuxt/schema';
 import { name, version } from '../package.json';
 
-/**
- * The options the module adds to the nuxt.config.ts.
- */
-export interface ModuleOptions {}
+/** The options a project sets for this app, from Cockpit through `laioutr.manifest.json`. */
+export interface ModuleOptions {
+  /** The MÖVE gateway URL. Required unless `transport` is `fixtures`. */
+  endpoint: string;
+  /** The MÖVE company the storefront trades under. Required unless `transport` is `fixtures`. */
+  companyId: number;
+  /** The dialog name MÖVE records on every request this app sends. */
+  dialogName: string;
+  /** The MÖVE store a request without a store of its own is booked to. */
+  defaultStoreKey: number;
+  /** ISO 4217 currency of every amount. */
+  currency: string;
+  /** Whether MÖVE writes amounts with a decimal point instead of in cents. */
+  amountsWithDecimalPoint: boolean;
+  /** Headers a gateway in front of MÖVE requires, such as an API key. Secret; the Cockpit delivers it as a JSON string. */
+  gatewayHeaders?: Record<string, string>;
+  /** Switches a MÖVE feature on or off for this retailer. */
+  features?: Partial<Record<AmetrasFeature, boolean>>;
+  /** Fields a MÖVE operation insists on, per operation name. */
+  mandatoryFields?: Record<string, string[]>;
+  /** Maps Laioutr-side identifiers to the codes this retailer's MÖVE uses. */
+  codeMappings?: AmetrasCodeMappings;
+  /** The retailer's warehouses and showrooms by MÖVE store key. */
+  stores?: AmetrasStore[];
+  /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
+  transport: 'live' | 'fixtures';
+  /** Milliseconds before a MÖVE call is given up. */
+  timeoutMs: number;
+}
 
-/**
- * The config the module adds to nuxt.runtimeConfig.public['my-laioutr-app']
- */
-export interface RuntimeConfigModulePublic {}
-
-/**
- * The config the module adds to nuxt.runtimeConfig['my-laioutr-app']
- */
+/** What only the server reads under `runtimeConfig.ametras`; nothing of this app is public. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface RuntimeConfigModulePrivate extends ModuleOptions {}
 
-export default defineNuxtModule<ModuleOptions>({
+const CONFIG_KEY = 'ametras';
+
+export default defineNuxtModule<Partial<ModuleOptions>>({
   meta: {
     name,
     version,
     configKey: name, // configKey must match package name
   },
   // Default configuration options of the Nuxt module
-  defaults: {},
-  async setup(_options, nuxt) {
+  defaults: {
+    dialogName: 'Laioutr',
+    currency: 'EUR',
+    amountsWithDecimalPoint: false,
+    transport: 'live',
+    timeoutMs: 8000,
+  },
+  async setup(rawOptions, nuxt) {
+    // Under `fixtures` a project sets no connection, so the required options can be absent here.
+    const options = { ...rawOptions, gatewayHeaders: parseGatewayHeaders(rawOptions.gatewayHeaders) } as ModuleOptions;
+
+    // The module builder boots this package without any project settings to generate its types.
+    const isBuilderPrepare = nuxt.options._prepare && nuxt.options.rootDir === createResolver(import.meta.url).resolve('..');
+    if (options.transport === 'live' && !isBuilderPrepare) {
+      for (const option of ['endpoint', 'companyId'] as const) {
+        if (!options[option])
+          throw new Error(
+            `${name}: the option "${option}" is required when transport is "live". Set it in the app settings or use transport "fixtures".`
+          );
+      }
+    }
+
     const { resolve } = createResolver(import.meta.url);
     const resolveRuntimeModule = (path: string) => resolve('./runtime', path);
 
     nuxt.options.build.transpile.push(resolve('./runtime'));
 
-    // Runtime configuration for this module
-    // These two statements can be removed if you don't provide a runtime config
-    nuxt.options.runtimeConfig[name] = defu(nuxt.options.runtimeConfig[name] as Parameters<typeof defu>[0], _options);
-    nuxt.options.runtimeConfig.public[name] = defu(nuxt.options.runtimeConfig.public[name] as Parameters<typeof defu>[0], _options);
+    nuxt.options.runtimeConfig[CONFIG_KEY] = defu(nuxt.options.runtimeConfig[CONFIG_KEY] as Parameters<typeof defu>[0], options);
 
     // Apply runtime config types for this module
     applyRuntimeConfigTypes(nuxt);
@@ -50,8 +89,6 @@ export default defineNuxtModule<ModuleOptions>({
       name,
       version,
       orchestrDirs: [resolveRuntimeModule('server/orchestr')],
-      sections: [resolveRuntimeModule('app/sections')],
-      blocks: [resolveRuntimeModule('app/blocks')],
     });
 
     // Install peer-dependency modules only on prepare-step.
@@ -60,7 +97,6 @@ export default defineNuxtModule<ModuleOptions>({
       await installModule('@nuxt/image');
       await installModule('@laioutr-core/frontend-core');
       await installModule('@laioutr-core/orchestr');
-      await installModule('@laioutr-app/ui');
     }
 
     // Shared
@@ -94,8 +130,7 @@ const applyRuntimeConfigTypes = (nuxt: Nuxt) => {
           runtimeConfig: {
             value: {
               ...runtimeConfig,
-              [name]: typed(runtimeConfig[name], 'RuntimeConfigModulePrivate'),
-              public: { ...runtimeConfig.public, [name]: typed(runtimeConfig.public[name], 'RuntimeConfigModulePublic') },
+              [CONFIG_KEY]: typed(runtimeConfig[CONFIG_KEY], 'RuntimeConfigModulePrivate'),
             },
           },
         });

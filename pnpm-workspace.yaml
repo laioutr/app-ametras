@@ -2,6 +2,14 @@ shamefullyHoist: true
 strictPeerDependencies: false
 # Below the `engines` floor the install succeeds and the dev server then hangs without naming Node.
 engineStrict: true
+# nuxt 3.16.2's dev server answers 403 for the build-dir stylesheets under vite 6.4.4; 6.4.1 serves them.
+overrides:
+  vite: 6.4.1
+  # Two copies of vue leave vue-router's components unresolved during SSR, so links render as bare tags.
+  vue: 3.5.44
+  # frontend-core refuses to render when @unhead/schema-org brings a newer unhead than nuxt's @unhead/vue.
+  '@unhead/schema-org': 2.0.19
+  unhead: 2.0.19
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true
