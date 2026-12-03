@@ -61,6 +61,11 @@ describe('moneyFromMoeve', () => {
     expect(() => moneyFromMoeve('1,5', decimal)).toThrow(AmetrasValidationError);
   });
 
+  it('accepts zero-padded amounts', () => {
+    expect(moneyFromMoeve('0000000000000001500', integer)).toEqual({ amount: 1500, currency: 'EUR' });
+    expect(() => moneyFromMoeve('1234567890123456', integer)).toThrow(AmetrasValidationError);
+  });
+
   it('carries the configured currency', () => {
     expect(moneyFromMoeve('500', { currency: 'CHF', amountsWithDecimalPoint: false })?.currency).toBe('CHF');
   });
@@ -87,6 +92,22 @@ describe('quantityFromMoeve', () => {
     expect(quantityFromMoeve('3', 2, integer)).toBe(0.03);
     expect(quantityFromMoeve('7', 0, integer)).toBe(7);
     expect(quantityFromMoeve('-250', 2, integer)).toBe(-2.5);
+  });
+
+  it('reads a whole value and a decimal point with the flag on', () => {
+    expect(quantityFromMoeve('3', 2, decimal)).toBe(3);
+    expect(quantityFromMoeve('1.5', 2, decimal)).toBe(1.5);
+    expect(quantityFromMoeve('-0.25', 2, decimal)).toBe(-0.25);
+  });
+
+  it('rejects a decimal point with the flag off, and too many decimals with it on', () => {
+    expect(() => quantityFromMoeve('1.5', 2, integer)).toThrow(/amountsWithDecimalPoint/);
+    expect(() => quantityFromMoeve('1.234', 2, decimal)).toThrow(/amountsWithDecimalPoint/);
+  });
+
+  it('rejects invalid decimals', () => {
+    expect(() => quantityFromMoeve('1', -1, integer)).toThrow(AmetrasValidationError);
+    expect(() => quantityFromMoeve('1', 1.5, integer)).toThrow(AmetrasValidationError);
   });
 
   it('returns undefined for empty input and throws on garbage', () => {
@@ -223,10 +244,19 @@ describe('timeFromMoeve', () => {
 
 describe('toMoeveText', () => {
   it('transliterates what CCSID 1141 lacks', () => {
-    expect(toMoeveText('Łódź ™')).toBe('Lodz TM');
-    expect(toMoeveText('Žluťoučký kůň')).toBe('Zlutoucky kun');
+    expect(toMoeveText('Łódź ™')).toBe('Lódz TM');
+    expect(toMoeveText('Žluťoučký kůň')).toBe('Zlutoucký kun');
     expect(toMoeveText('Szőlő hűtő')).toBe('Szolo huto');
     expect(toMoeveText('œuvre ĳs')).toBe('oeuvre ijs');
+  });
+
+  it('keeps every Latin-1 letter and replaces the currency sign', () => {
+    expect(toMoeveText('é ñ ø æ þ Ð ç')).toBe('é ñ ø æ þ Ð ç');
+    expect(toMoeveText('¤')).toBe('?');
+  });
+
+  it('composes decomposed input before checking it', () => {
+    expect(toMoeveText('Mu\u0308ller')).toBe('Müller');
   });
 
   it('keeps German umlauts, sharp s and the euro sign', () => {
@@ -285,6 +315,21 @@ describe('fixed layouts', () => {
   it('throws when a value exceeds its field, naming it', () => {
     expect(() => encodeFixed(changeCustomerDummy, { customerType: 'ABC' })).toThrow(AmetrasValidationError);
     expect(() => encodeFixed(changeCustomerDummy, { customerType: 'ABC' })).toThrow(/customerType/);
+  });
+
+  it('rejects negative, fractional and non-numeric values on an N field', () => {
+    for (const value of [-1, 1.5, NaN, '-1', '1.5', 'abc', '']) {
+      expect(() => encodeFixed(setMeansOfPaymentDummy, { agreedDeposit: value })).toThrow(/agreedDeposit/);
+    }
+    expect(encodeFixed(setMeansOfPaymentDummy, { agreedDeposit: '15' }).slice(90, 99)).toBe('000000015');
+  });
+
+  it('keeps later fields in place when an A value holds a non-BMP character', () => {
+    const encoded = encodeFixed(createCustomerDummy, { customerType: 'A😀', taxNumber2: 'T2', guest: 'J' });
+    expect(encoded.slice(20, 22)).toBe('A?');
+    expect(encoded.slice(22, 24)).toBe('T2');
+    expect(encoded[40]).toBe('J');
+    expect(encoded).toHaveLength(41);
   });
 
   it('throws on an unknown key', () => {

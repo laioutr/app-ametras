@@ -13,7 +13,7 @@ export interface CodecOptions {
 const MAX_DIGITS = 15;
 
 const parseInteger = (field: string, raw: string): number => {
-  const digits = raw.replace('-', '');
+  const digits = raw.replace('-', '').replace(/^0+/, '');
   if (digits.length > MAX_DIGITS) throw new AmetrasValidationError(field, `${field} "${raw}" has more than ${MAX_DIGITS} digits`);
   // `|| 0` turns -0 into 0
   return Number(raw) || 0;
@@ -52,12 +52,29 @@ export const moneyToMoeve = (money: Money, opts: CodecOptions): string => {
 };
 
 export const quantityFromMoeve = (raw: string | undefined, decimals: number, opts: CodecOptions): number | undefined => {
+  if (!Number.isInteger(decimals) || decimals < 0) {
+    throw new AmetrasValidationError('quantity', `decimals ${decimals} is not a non-negative integer`);
+  }
   const text = raw?.trim();
   if (!text) return undefined;
-  if (/^-?\d+$/.test(text)) return parseInteger('quantity', text) / 10 ** decimals;
-  // A decimal point only appears where the installation sends decimal values at all.
-  if (opts.amountsWithDecimalPoint && /^-?\d+\.\d+$/.test(text)) return Number(text);
-  throw new AmetrasValidationError('quantity', `quantity "${text}" is not a number`);
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) throw new AmetrasValidationError('quantity', `quantity "${text}" is not a number`);
+  const [, sign, whole, fraction] = match as unknown as [string, string, string, string | undefined];
+
+  // Like amounts: without the flag an integer carries its decimals implied, with it an integer is a whole value.
+  if (!opts.amountsWithDecimalPoint) {
+    if (fraction !== undefined) {
+      throw new AmetrasValidationError('quantity', `quantity "${text}" has a decimal point but amountsWithDecimalPoint is off`);
+    }
+    return parseInteger('quantity', text) / 10 ** decimals;
+  }
+  if (fraction !== undefined && fraction.length > decimals) {
+    throw new AmetrasValidationError(
+      'quantity',
+      `quantity "${text}" has more than ${decimals} decimals, which amountsWithDecimalPoint does not allow`,
+    );
+  }
+  return parseInteger('quantity', sign + whole + (fraction ?? '').padEnd(decimals, '0')) / 10 ** decimals;
 };
 
 const pad = (value: number, length: number) => String(value).padStart(length, '0');
@@ -152,22 +169,22 @@ export const timeFromMoeve = (raw: number | string | undefined): string | undefi
   return `${digits.slice(0, 2)}:${digits.slice(2, 4)}:${digits.slice(4, 6)}`;
 };
 
-// CCSID 1141 is the German EBCDIC code page with euro. Only what German text needs is kept as is; every other accented
-// letter is stripped to its base letter so a name keeps its sound without depending on the code page's other letters.
-const KEEP = /[ -~äöüÄÖÜß€¡-¿×÷]/u;
+// CCSID 1141 is Latin-1 plus the euro sign, with the euro in place of the currency sign (U+00A4).
+const KEEP = /[ -~¡-£¥-ÿ€]/u;
 
 // Letters NFKD leaves whole, plus punctuation and symbols that would otherwise become '?'.
 const TRANSLITERATION: Record<string, string> = {
-  Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ø: 'O', ø: 'o', Ð: 'D', ð: 'd', Þ: 'Th', þ: 'th', ı: 'i', Ħ: 'H', ħ: 'h',
-  Æ: 'AE', æ: 'ae', Œ: 'OE', œ: 'oe', Ĳ: 'IJ', ĳ: 'ij', ẞ: 'SS',
+  Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i', Ħ: 'H', ħ: 'h',
+  Œ: 'OE', œ: 'oe', Ĳ: 'IJ', ĳ: 'ij', ẞ: 'SS',
   '™': 'TM', '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '…': '...',
-  ' ': ' ', '\t': ' ', '\r': ' ', '\n': ' ',
+  '\u00A0': ' ', '\t': ' ', '\r': ' ', '\n': ' ',
 };
 
 const COMBINING_MARKS = /\p{M}/gu;
 
 export const toMoeveText = (value: string): string =>
-  Array.from(value)
+  // Decomposed input (u + combining diaeresis) would otherwise lose its umlaut in the strip below.
+  Array.from(value.normalize('NFC'))
     .map((char) => {
       const mapped = TRANSLITERATION[char];
       if (mapped !== undefined) return mapped;
@@ -193,7 +210,15 @@ export const encodeFixed = (layout: FixedLayout, values: Record<string, string |
     const value = values[field.name];
     if (value === undefined) continue;
     const width = field.to - field.from + 1;
-    const text = String(value);
+    let text: string;
+    if (field.type === 'N') {
+      text = String(value);
+      const valid = typeof value === 'number' ? Number.isSafeInteger(value) && value >= 0 : /^\d+$/.test(text);
+      if (!valid) throw new AmetrasValidationError(field.name, `${field.name} must be a non-negative integer, got "${text}"`);
+    } else {
+      // One character per position: a surrogate pair would shift every later field.
+      text = toMoeveText(String(value));
+    }
     if (text.length > width) {
       throw new AmetrasValidationError(field.name, `${field.name} is ${text.length} characters long, the field holds ${width}`);
     }
