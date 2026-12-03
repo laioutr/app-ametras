@@ -1,6 +1,6 @@
 import { createHooks } from 'hookable';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveCustomerNumber } from './customer';
+import { customerNumberFor, resolveCustomerNumber } from './customer';
 import { UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { H3Event } from 'h3';
 import type { NitroRuntimeHooks } from 'nitropack/types';
@@ -64,4 +64,34 @@ describe('resolveCustomerNumber', () => {
 
     await expect(resolveCustomerNumber(hooks as never, event)).rejects.toBeInstanceOf(UnauthenticatedError);
   });
+});
+
+describe('customerNumberFor', () => {
+  const answering = (value: number) => {
+    const hooks = createHooks<NitroRuntimeHooks>();
+    const handler = vi.fn(({ result }: { result: { value?: number } }) => {
+      result.value = value;
+    });
+    hooks.hook('ametras:customer:resolve', handler);
+    return { hooks, handler };
+  };
+
+  it('resolves the customer number for a visitor audience, asking the provider once per request', async () => {
+    const { hooks, handler } = answering(301);
+    const customerNumber = customerNumberFor(hooks, event, 'visitor');
+
+    await expect(customerNumber()).resolves.toBe(301);
+    await expect(customerNumber()).resolves.toBe(301);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['shared', undefined] as const)(
+    'rejects with UnauthenticatedError for audience %j without asking the provider',
+    async (audience) => {
+      const { hooks, handler } = answering(301);
+
+      await expect(customerNumberFor(hooks, event, audience)()).rejects.toBeInstanceOf(UnauthenticatedError);
+      expect(handler).not.toHaveBeenCalled();
+    }
+  );
 });

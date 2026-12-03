@@ -19,3 +19,12 @@ export const resolveCustomerNumber = async (hooks: NitroApp['hooks'], event: H3E
   }
   return value;
 };
+
+/**
+ * The customer number of the request, asked for once and only when orchestr says the output reaches this visitor alone.
+ * Any other audience, an absent one included, may reach a shared cache or another visitor, so it is answered as signed out.
+ */
+export const customerNumberFor = (hooks: NitroApp['hooks'], event: H3Event, audience: string | undefined): (() => Promise<number>) => {
+  let customer: Promise<number> | undefined;
+  return () => (customer ??= audience === 'visitor' ? resolveCustomerNumber(hooks, event) : Promise.reject(new UnauthenticatedError()));
+};

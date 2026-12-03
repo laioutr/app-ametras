@@ -1,7 +1,7 @@
 import { defineOrchestr, useNitroApp, useRuntimeConfig } from '#imports';
 import { name } from '../../../../package.json';
-import { ametrasConfig, moeveClientOf } from '../lib/config';
-import { resolveCustomerNumber } from '../lib/customer';
+import { ametrasConfig } from '../lib/config';
+import { ametrasRequestContext } from '../lib/context';
 
 export const defineAmetras = defineOrchestr
   .meta({
@@ -9,14 +9,9 @@ export const defineAmetras = defineOrchestr
     label: 'Ametras MÖVE',
     logoUrl: '/app-ametras/logo.svg',
   })
-  .extendRequest(({ event }) => {
-    const config = ametrasConfig(useRuntimeConfig().ametras);
-    const { hooks } = useNitroApp();
-    // Memoised so every handler of the request sees the same visitor and the identity provider is asked once.
-    let customer: Promise<number> | undefined;
-    const customerNumber = () => (customer ??= resolveCustomerNumber(hooks, event));
-    return { context: { moeve: moeveClientOf(config), customerNumber, config } };
-  });
+  .extendRequest(({ event, audience }) => ({
+    context: ametrasRequestContext(ametrasConfig(useRuntimeConfig().ametras), useNitroApp().hooks, event, audience),
+  }));
 
 export const defineAmetrasQuery = defineAmetras.queryHandler;
 export const defineAmetrasLink = defineAmetras.linkHandler;
