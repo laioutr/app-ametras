@@ -14,7 +14,9 @@ export const CustomerCardCheckAction = defineActionToken('ametras/customer-card/
 });
 
 /**
- * Issues a customer card to the signed-in customer.
+ * Issues a customer card to the signed-in customer. Every call creates another card in MÖVE, a plastic one included when
+ * the medium is `P`, so the project must gate it, for example offer it only to customers without a card, and rate-limit
+ * it per client; the app keeps no record of cards issued.
  *
  * @throws UnauthenticatedError for a guest.
  * @throws InvalidFieldError when the accepted terms version is missing.

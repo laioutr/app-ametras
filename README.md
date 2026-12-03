@@ -107,19 +107,22 @@ uses `appointments.defaultDayTimeCode`; without either it is refused.
 
 With the `customerCard` feature on (the default):
 
-- `ametras/customer-card/check` answers only whether MÖVE knows a card number of up to 17 digits, open to guests. It
-  can be used to guess numbers, so the project should rate-limit it per client; the app does not.
+- `ametras/customer-card/check` answers only whether MÖVE knows a card number of up to 17 digits, open to guests.
 - `ametras/customer-card/create` issues a card to the signed-in customer, through `customerCard.createOperation`
   (`createCustomerCard` by default), at the customer's store or the default store. It requires the version of the card
-  terms the customer accepted; MÖVE does not store it, so the project records it with the customer.
+  terms the customer accepted; MÖVE does not store it, so the project records it with the customer. Every call creates
+  another card in MÖVE, a plastic one included with medium `P`, and the app keeps no record of cards issued, so the
+  project must gate it, for example offer it only to customers without a card.
 
 ## Coupons
 
 With the `coupons` feature on (the default):
 
 - `ametras/coupon/customer-coupons` lists the signed-in customer's coupons with what is left on them.
-- `ametras/coupon/check` tells whether a coupon can be redeemed now; an unknown coupon is `valid: false`. A coupon is
-  only checked: MÖVE settles it when the order is handed over, and nothing is held back in between.
+- `ametras/coupon/check` tells whether a coupon can be redeemed now, by its voucher number as `code` (the number the
+  list shows) and an optional `pin` printed beside it; an unknown number is `valid: false`. A coupon is only checked:
+  MÖVE settles it when the order is handed over, and nothing is held back in between. It is open to guests and answers
+  the spendable balance of any number it is given.
 
 `codeMappings.couponType` maps MÖVE's coupon types to a kind (`gift-card`, `reward`, `store-credit`) and
 `codeMappings.couponStatus` a coupon's asset code to a status. An unmapped type reads as `gift-card` and an unmapped
@@ -128,6 +131,10 @@ sold voucher; no action mints one.
 
 All three features answer `AmetrasFeatureDisabledError` (code `AMETRAS_FEATURE_DISABLED`) while switched off, and
 nothing of them is cached.
+
+**Rate limits.** The app limits nothing itself. The project must rate-limit per client `ametras/customer-card/check`
+(it confirms guessed card numbers), `ametras/customer-card/create` (every call creates a card) and
+`ametras/coupon/check` (it answers the balance of guessed voucher numbers).
 
 ## Development
 

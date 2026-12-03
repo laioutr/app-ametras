@@ -118,7 +118,8 @@ export const checkCoupon = async (
 ): Promise<ActionTokenOutputOf<typeof CouponCheckAction>> => {
   let answer: OutputCheckCoupon | undefined;
   try {
-    answer = (await ametras.moeve.call('checkCoupon', { couponCode: input.code, couponNumber: input.pin })).output[0];
+    // The voucher number identifies the coupon, as it does in the customer's list; a pin is MÖVE's coupon code.
+    answer = (await ametras.moeve.call('checkCoupon', defined({ couponNumber: input.code, couponCode: input.pin }))).output[0];
   } catch (error) {
     if (error instanceof AmetrasError && COUPON_NOT_FOUND_CODES.has(error.code)) return { valid: false };
     throw error;
@@ -128,7 +129,7 @@ export const checkCoupon = async (
   const { balance, initialValue } = balanceOf(answer, ametras.config);
   if (!balance) throw new AmetrasValidationError('remainingAmount', 'MÖVE answered the coupon check without an amount');
   const validUntil = dateFromMoeve(answer.effectiveDate);
-  // Whoever holds the code can spend the coupon, so a log names it by its last characters only.
+  // Whoever holds the number can spend the coupon, so a log names it by its last characters only.
   const named = input.code.length >= 8 ? `ending in ${input.code.slice(-3)}` : 'with a short code';
   const state = couponStatusOf({ code: named, assetCode: answer.assetCode, balance, validUntil }, ametras.config, todayInMoeve());
   return defined({ valid: state.status === 'active', value: balance, initialValue, validUntil, ...state });
@@ -137,7 +138,8 @@ export const checkCoupon = async (
 /** A sold voucher as the order handover passes it on. */
 export interface CouponLine {
   couponNumber: number;
-  code?: string;
+  /** A second secret printed beside the number, which MÖVE stores as the coupon code. */
+  pin?: string;
   value: Money;
   validUntil: string;
   customerNumber: number;
@@ -165,7 +167,7 @@ export const issueCoupon = async (moeve: MoeveClient, config: CouponConfig, line
     'createCoupon',
     defined({
       couponNumber: line.couponNumber,
-      couponCode: line.code,
+      couponCode: line.pin,
       couponAmount: moneyToMoeve(line.value, config),
       effectiveDate: dateToMoeve(line.validUntil),
       numberOfCustomer: line.customerNumber,

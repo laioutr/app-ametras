@@ -14,7 +14,7 @@ const CouponState = {
 };
 
 const CustomerCouponSchema = z.object({
-  code: z.string().meta({ description: "MÖVE's coupon number." }),
+  code: z.string().meta({ description: "MÖVE's voucher number, which `ametras/coupon/check` takes as its `code`." }),
   value: Money.meta({ description: 'What is left to spend.' }),
   initialValue: Money.optional(),
   issuedOn: CalendarDate.optional(),
@@ -33,12 +33,20 @@ export const CouponCustomerCouponsAction = defineActionToken('ametras/coupon/cus
 
 /**
  * Whether a coupon can be redeemed, and what is left on it. It is only checked: MÖVE settles it when the order is handed
- * over, and holds nothing back in between. An unknown code is `valid: false`.
+ * over, and holds nothing back in between. An unknown voucher number is `valid: false`.
+ *
+ * Open to guests, and it answers the spendable balance of any number it is given, so the project must rate-limit it per
+ * client; the app does not.
  */
 export const CouponCheckAction = defineActionToken('ametras/coupon/check', {
   input: z.object({
-    code: z.string().trim().min(1),
-    pin: z.string().trim().min(1).optional().meta({ description: 'The coupon number, where the coupon carries one beside its code.' }),
+    code: z.string().trim().min(1).meta({ description: 'The voucher number, as printed and as `customer-coupons` lists it.' }),
+    pin: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .meta({ description: 'A second code printed beside the number, where the voucher carries one.' }),
   }),
   output: z.object({
     valid: z.boolean().meta({ description: 'MÖVE knows the coupon and it can be redeemed now.' }),

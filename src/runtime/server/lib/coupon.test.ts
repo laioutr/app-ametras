@@ -172,9 +172,9 @@ describe('checkCoupon', () => {
     const ametras = context();
     const call = vi.spyOn(ametras.moeve, 'call');
 
-    const result = await checkCoupon(ametras, { code: 'GIFT-2026', pin: '880001' });
+    const result = await checkCoupon(ametras, { code: '880001' });
 
-    expect(call).toHaveBeenCalledWith('checkCoupon', { couponCode: 'GIFT-2026', couponNumber: '880001' });
+    expect(call).toHaveBeenCalledWith('checkCoupon', { couponNumber: '880001' });
     expect(result).toEqual({
       valid: true,
       status: 'active',
@@ -182,6 +182,26 @@ describe('checkCoupon', () => {
       initialValue: { amount: 5000, currency: 'EUR' },
       validUntil: '2027-12-31',
     });
+  });
+
+  it("checks a coupon from the customer's list by the number it is listed with", async () => {
+    const ametras = context();
+    const call = vi.spyOn(ametras.moeve, 'call');
+    const [listed] = await customerCoupons(ametras);
+
+    const result = await checkCoupon(ametras, { code: listed!.code });
+
+    expect(call).toHaveBeenCalledWith('checkCoupon', { couponNumber: '880001' });
+    expect(result.valid).toBe(true);
+  });
+
+  it('sends the pin printed beside the number as the coupon code', async () => {
+    const ametras = context();
+    const call = vi.spyOn(ametras.moeve, 'call');
+
+    await checkCoupon(ametras, { code: '880001', pin: 'GIFT-2026' });
+
+    expect(call).toHaveBeenCalledWith('checkCoupon', { couponNumber: '880001', couponCode: 'GIFT-2026' });
   });
 
   it('answers a coupon that cannot be redeemed as invalid, with its status', async () => {
@@ -222,7 +242,7 @@ describe('checkCoupon', () => {
 describe('issueCoupon', () => {
   const line = {
     couponNumber: 880100,
-    code: 'GIFT-XMAS',
+    pin: 'GIFT-XMAS',
     value: { amount: 2500, currency: 'EUR' },
     validUntil: '2029-12-31',
     customerNumber: CUSTOMER,
