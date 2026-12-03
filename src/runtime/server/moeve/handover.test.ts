@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeFixed } from './codec';
 import { AmetrasError, AmetrasValidationError } from './errors';
-import { deliveryWeekOf, paymentReferenceOf, planHandover, submitOrder } from './handover';
+import { deliveryWeekOf, orderHashOf, paymentReferenceOf, planHandover, submitOrder } from './handover';
 import { setMeansOfPaymentDummy } from './layouts';
 import type { HandoverOrder, HandoverState, HandoverStore } from './handover-schema';
 import { ametrasConfig, moeveClientOf } from '../lib/config';
@@ -45,24 +45,39 @@ const address = {
   countryCode: 'DE',
 };
 
-const orderOf = (patch: Partial<HandoverOrder> = {}): HandoverOrder => ({
-  externalOrderNumber: 'LA-1001',
-  placedAt: '2026-12-03T08:15:30Z',
-  storeKey: 10,
-  email: 'erika@example.test',
-  customer: { kind: 'new', guest: true },
-  billingAddress: address,
-  items: [
-    { kind: 'listed', variantId: '1000001-01', quantity: 1, price: { amount: 49900, currency: 'EUR' }, leadTimeDays: 5 },
-    { kind: 'listed', variantId: '1000002-02', quantity: 2, price: { amount: 1999, currency: 'EUR' } },
-  ],
-  total: { amount: 54897, currency: 'EUR' },
-  shipping: { method: 'freight', costs: { amount: 1000, currency: 'EUR' } },
-  payment: { meansOfPayment: 'invoice', amount: { amount: 54897, currency: 'EUR' } },
-  deliveryCode: 'delivery',
-  typeOfDeliveryKey: 'standard',
-  ...patch,
-});
+/** What the lines and shipping come to, in cents, so a fixture's total and payment always reconcile. */
+const sumOf = (order: Pick<HandoverOrder, 'items' | 'shipping'>) =>
+  order.items.reduce((sum, item) => {
+    if (item.kind === 'discount') return sum + item.amount.amount;
+    if (item.kind === 'voucher') return sum + item.price.amount;
+    return sum + item.quantity * item.price.amount;
+  }, order.shipping.costs?.amount ?? 0);
+
+const orderOf = (patch: Partial<HandoverOrder> = {}): HandoverOrder => {
+  const base: HandoverOrder = {
+    externalOrderNumber: 'LA-1001',
+    placedAt: '2026-12-03T08:15:30Z',
+    storeKey: 10,
+    email: 'erika@example.test',
+    customer: { kind: 'new', guest: true },
+    billingAddress: address,
+    items: [
+      { kind: 'listed', variantId: '1000001-01', quantity: 1, price: { amount: 49900, currency: 'EUR' }, leadTimeDays: 5 },
+      { kind: 'listed', variantId: '1000002-02', quantity: 2, price: { amount: 1999, currency: 'EUR' } },
+    ],
+    total: { amount: 0, currency: 'EUR' },
+    shipping: { method: 'freight', costs: { amount: 1000, currency: 'EUR' } },
+    payment: { meansOfPayment: 'invoice', amount: { amount: 0, currency: 'EUR' } },
+    deliveryCode: 'delivery',
+    typeOfDeliveryKey: 'standard',
+    ...patch,
+  };
+  const total = patch.total ?? { amount: sumOf(base), currency: 'EUR' };
+  return { ...base, total, payment: patch.payment ?? { ...base.payment, amount: total } };
+};
+
+/** 49900 + 2 × 1999 + 1000 shipping. */
+const TOTAL = 54898;
 
 const memoryStore = (initial: Record<string, HandoverState> = {}) => {
   const states = new Map(Object.entries(initial));
@@ -219,7 +234,7 @@ describe('submitOrder', () => {
     // Five working days from Thursday 3 December is Thursday 10 December, ISO week 50.
     expect(field(head!, 'deliveryDate')).toBe('20260050');
     expect(field(head!, 'deliveryCode')).toBe('S');
-    expect(field(head!, 'invoiceAmount')).toBe('54897');
+    expect(field(head!, 'invoiceAmount')).toBe('54898');
     expect(field(head!, 'countryCode')).toBe('D');
     expect(field(head!, 'title')).toBe('Dr.');
     expect(field(head!, 'additionalNameOfInvoice')).toBe('Muster GmbH');
@@ -293,7 +308,7 @@ describe('submitOrder', () => {
       orderOf({
         payment: {
           meansOfPayment: 'paypal',
-          amount: { amount: 54897, currency: 'EUR' },
+          amount: { amount: TOTAL, currency: 'EUR' },
           transactionReference: 'PAYID-ABC123',
           deposit: { amount: { amount: 10000, currency: 'EUR' }, date: '2026-12-10' },
         },
@@ -304,7 +319,7 @@ describe('submitOrder', () => {
 
     const [payment] = bodiesOf('setMeansOfPayment');
     expect(field(payment!, 'meansOfPayment')).toBe('PP');
-    expect(field(payment!, 'amount')).toBe('54897');
+    expect(field(payment!, 'amount')).toBe('54898');
     expect(field(payment!, 'numberOfCustomer')).toBe('4711');
     expect(field(payment!, 'numberOfSalesContract')).toBe('900123');
     expect(field(payment!, 'additionalInformation')).toBe('RefNr PAYID-ABC123');
@@ -325,7 +340,7 @@ describe('submitOrder', () => {
       orderOf({
         payment: {
           meansOfPayment: 'klarna',
-          amount: { amount: 54897, currency: 'EUR' },
+          amount: { amount: TOTAL, currency: 'EUR' },
           transactionReference: 'klarna-order-00000-1111-2222-3333-4444',
           klarna: { reservation: 'RES-42', paymentTerm: 'R' },
         },
@@ -473,7 +488,13 @@ describe('submitOrder: resume', () => {
   it('answers a completed handover from the store without calling MÖVE', async () => {
     const fetch = mockMoeve();
     const { store } = memoryStore({
-      'LA-1001': { step: 'done', customerNumber: 4711, salesContractNumber: 900123, typeOfSalesContract: 1 },
+      'LA-1001': {
+        step: 'done',
+        customerNumber: 4711,
+        salesContractNumber: 900123,
+        typeOfSalesContract: 1,
+        orderHash: await orderHashOf(orderOf()),
+      },
     });
     const settings = settingsOf();
 
@@ -593,7 +614,7 @@ describe('submitOrder: validation before any call', () => {
     ['a country without a mapping', { billingAddress: { ...address, countryCode: 'FR' } }, 'billingAddress.countryCode'],
     [
       'a means of payment without a mapping',
-      { payment: { meansOfPayment: 'cash', amount: { amount: 1, currency: 'EUR' } } },
+      { payment: { meansOfPayment: 'cash', amount: { amount: TOTAL, currency: 'EUR' } } },
       'payment.meansOfPayment',
     ],
     ['a delivery code without a mapping', { deliveryCode: 'express' }, 'deliveryCode'],
@@ -609,10 +630,50 @@ describe('submitOrder: validation before any call', () => {
       'shipping.method',
     ],
     ['a pickup location that is not a store', { pickupLocationId: '999' }, 'pickupLocationId'],
-    ['an amount in another currency', { total: { amount: 54897, currency: 'CHF' } }, 'total'],
+    ['an amount in another currency', { total: { amount: TOTAL, currency: 'CHF' } }, 'total'],
     ['an email address MÖVE cannot carry as it is', { email: 'łukasz@example.test' }, 'email'],
     ['a customer card number of 18 digits', { customerCardNumber: '1'.repeat(18) }, 'customerCardNumber'],
     ['an order without items', { items: [] }, 'items'],
+    ['a total other than what the lines and shipping come to', { total: { amount: TOTAL + 1, currency: 'EUR' } }, 'total'],
+    [
+      'a payment other than the total without a deposit',
+      { payment: { meansOfPayment: 'invoice', amount: { amount: TOTAL - 1, currency: 'EUR' } } },
+      'payment.amount',
+    ],
+    [
+      'a deposit above the payment',
+      {
+        payment: {
+          meansOfPayment: 'invoice',
+          amount: { amount: 10000, currency: 'EUR' },
+          deposit: { amount: { amount: 20000, currency: 'EUR' }, date: '2026-12-10' },
+        },
+      },
+      'payment.deposit.amount',
+    ],
+    [
+      'a payment above the total with a deposit',
+      {
+        payment: {
+          meansOfPayment: 'invoice',
+          amount: { amount: TOTAL + 1, currency: 'EUR' },
+          deposit: { amount: { amount: 10000, currency: 'EUR' }, date: '2026-12-10' },
+        },
+      },
+      'payment.amount',
+    ],
+    ['shipping costs in another currency', { shipping: { method: 'freight', costs: { amount: 0, currency: 'CHF' } } }, 'shipping.costs'],
+    ['a name in a script MÖVE cannot write', { billingAddress: { ...address, firstName: 'Иван' } }, 'billingAddress.firstName'],
+    [
+      'a transaction reference MÖVE cannot write as it is',
+      { payment: { meansOfPayment: 'paypal', amount: { amount: TOTAL, currency: 'EUR' }, transactionReference: 'PAYID-Ж1' } },
+      'payment.transactionReference',
+    ],
+    [
+      'a Klarna reservation MÖVE cannot write as it is',
+      { payment: { meansOfPayment: 'klarna', amount: { amount: TOTAL, currency: 'EUR' }, klarna: { reservation: 'RES-“42”' } } },
+      'payment.klarna.reservation',
+    ],
   ])('refuses %s', async (_name, patch, name) => {
     await rejects(orderOf(patch as Partial<HandoverOrder>), name);
   });
@@ -638,7 +699,7 @@ describe('submitOrder: validation before any call', () => {
       orderOf({
         payment: {
           meansOfPayment: 'invoice',
-          amount: { amount: 54897, currency: 'EUR' },
+          amount: { amount: TOTAL, currency: 'EUR' },
           deposit: { amount: { amount: 10000, currency: 'EUR' }, date: '2026-12-10' },
         },
       }),
@@ -698,7 +759,7 @@ describe('planHandover', () => {
   it('writes amounts and quantities with a decimal point when the retailer sets it', () => {
     const plan = planHandover(orderOf(), settingsOf({ amountsWithDecimalPoint: true }), today);
     expect(plan.positions[1]?.input(ref)).toMatchObject({ quantity: '2.00', unitPrice: '19.99' });
-    expect(plan.head(ref)).toMatchObject({ invoiceAmount: '548.97' });
+    expect(plan.head(ref)).toMatchObject({ invoiceAmount: '548.98' });
   });
 });
 
@@ -740,5 +801,188 @@ describe('paymentReferenceOf', () => {
     expect(paymentReferenceOf(' REF-9 ', undefined)).toBe('REF-9');
     expect(paymentReferenceOf(undefined, { prefix: 'RefNr ' })).toBeUndefined();
     expect(paymentReferenceOf('  ', { prefix: 'RefNr ' })).toBeUndefined();
+  });
+});
+
+describe('submitOrder: money', () => {
+  it('books an order whose lines, discount and shipping come to its total', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const order = orderOf({
+      items: [
+        { kind: 'listed', variantId: '1000001-01', quantity: 2, price: { amount: 24950, currency: 'EUR' } },
+        { kind: 'discount', amount: { amount: -5000, currency: 'EUR' } },
+      ],
+      shipping: { method: 'freight', costs: { amount: 1000, currency: 'EUR' } },
+      total: { amount: 45900, currency: 'EUR' },
+      payment: {
+        meansOfPayment: 'invoice',
+        amount: { amount: 30000, currency: 'EUR' },
+        deposit: { amount: { amount: 10000, currency: 'EUR' }, date: '2026-12-10' },
+      },
+    });
+
+    await expect(submitOrder(moeveClientOf(settings), order, memoryStore().store, settings)).resolves.toMatchObject({
+      salesContractNumber: 900123,
+    });
+    expect(field(bodiesOf('createSalesContractHeadExt01002')[0]!, 'invoiceAmount')).toBe('45900');
+    expect(field(bodiesOf('setMeansOfPayment')[0]!, 'amount')).toBe('30000');
+  });
+});
+
+describe('submitOrder: interrupted steps', () => {
+  /** A store whose process dies on the save that matches, after MÖVE has already answered the call before it. */
+  const crashingStore = (crashOn: (state: HandoverState) => boolean) => {
+    const memory = memoryStore();
+    const store: HandoverStore = {
+      get: memory.store.get,
+      set: async (key, state) => {
+        if (crashOn(state)) throw new Error('process died');
+        await memory.store.set(key, state);
+      },
+    };
+    return { ...memory, crashing: store };
+  };
+
+  it('stops a retry after the head was created but not saved, without calling MÖVE', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const { crashing, store, states } = crashingStore((state) => state.salesContractNumber !== undefined);
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), crashing, settings)).rejects.toThrow('process died');
+    expect(states.get('LA-1001')).toMatchObject({ step: 'head', inFlight: 'head' });
+
+    vi.restoreAllMocks();
+    sent.length = 0;
+    const fetch = mockMoeve();
+    const error = await submitOrder(moeveClientOf(settings), orderOf(), store, settings).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AmetrasError);
+    expect((error as Error).message).toMatch(/LA-1001.*createSalesContractHeadExt01002.*may already exist in MÖVE.*reconcile/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('stops a retry after the means of payment was set but not saved, naming the sales contract', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const { crashing, store, states } = crashingStore((state) => state.step === 'check');
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), crashing, settings)).rejects.toThrow('process died');
+    expect(states.get('LA-1001')).toMatchObject({ step: 'payment', inFlight: 'payment' });
+
+    vi.restoreAllMocks();
+    sent.length = 0;
+    const fetch = mockMoeve();
+    const error = await submitOrder(moeveClientOf(settings), orderOf(), store, settings).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AmetrasError);
+    expect((error as Error).message).toMatch(/LA-1001.*setMeansOfPayment.*900123.*reconcile/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('marks a coupon in flight by its index', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const { crashing, states } = crashingStore((state) => (state.issuedCoupons ?? []).length > 0);
+    const order = orderOf({
+      items: [
+        {
+          kind: 'voucher',
+          variantId: '7000000-01',
+          price: { amount: 5000, currency: 'EUR' },
+          couponNumber: 880100,
+          validUntil: '2029-12-31',
+        },
+      ],
+      shipping: { method: 'freight' },
+    });
+
+    await expect(submitOrder(moeveClientOf(settings), order, crashing, settings)).rejects.toThrow('process died');
+    expect(states.get('LA-1001')).toMatchObject({ step: 'coupons', inFlight: 'coupons', inFlightCouponIndex: 0 });
+  });
+
+  it('clears the marker when MÖVE refuses the call, so a retry goes on', async () => {
+    mockMoeve({
+      createSalesContractHeadExt01002: [
+        refusal('createSalesContractHeadExt01002', 'createSalesContractHeadExt01002_out', 4711),
+        ANSWERS.createSalesContractHeadExt01002!,
+      ],
+    });
+    const settings = settingsOf();
+    const { store, states } = memoryStore();
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).rejects.toThrow(AmetrasError);
+    expect(states.get('LA-1001')).toMatchObject({ step: 'head' });
+    expect(states.get('LA-1001')).not.toHaveProperty('inFlight');
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).resolves.toEqual({
+      salesContractNumber: 900123,
+      resumed: true,
+    });
+  });
+
+  it('refuses a retry whose order changed, before any call', async () => {
+    mockMoeve({
+      createSalesContractPositionExt01: [
+        envelope('createSalesContractPositionExt01', 'createSalesContractPositionExt01_out'),
+        refusal('createSalesContractPositionExt01', 'createSalesContractPositionExt01_out', 4711),
+      ],
+    });
+    const settings = settingsOf();
+    const { store } = memoryStore();
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).rejects.toThrow(AmetrasError);
+
+    vi.restoreAllMocks();
+    sent.length = 0;
+    const fetch = mockMoeve();
+    const changed = orderOf({
+      items: [{ kind: 'listed', variantId: '1000003-01', quantity: 1, price: { amount: 49900, currency: 'EUR' } }],
+    });
+    const error = await submitOrder(moeveClientOf(settings), changed, store, settings).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AmetrasValidationError);
+    expect((error as AmetrasValidationError).field).toBe('order');
+    expect((error as Error).message).toContain('LA-1001');
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).resolves.toMatchObject({ resumed: true });
+  });
+
+  it('hashes the same order alike whatever the order of its keys', async () => {
+    const order = orderOf();
+    const reordered = Object.fromEntries(Object.entries(order).reverse()) as HandoverOrder;
+    expect(await orderHashOf(reordered)).toBe(await orderHashOf(order));
+    expect(await orderHashOf(orderOf({ email: 'other@example.test' }))).not.toBe(await orderHashOf(order));
+  });
+});
+
+describe('submitOrder: text', () => {
+  it('writes umlauts and other Latin-1 letters as they are', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const order = orderOf({
+      billingAddress: { ...address, firstName: 'Zoë', lastName: 'Müller-Façade', city: 'Øresund' },
+      payment: { meansOfPayment: 'paypal', amount: { amount: TOTAL, currency: 'EUR' }, transactionReference: 'PAYID-ÄÖÜ-ß' },
+    });
+
+    await submitOrder(moeveClientOf(settings), order, memoryStore().store, settings);
+
+    const head = bodiesOf('createSalesContractHeadExt01002')[0]!;
+    expect([field(head, 'prenameOfInvoice'), field(head, 'surnameOfInvoice'), field(head, 'nameOfPlace')]).toEqual([
+      'Zoë',
+      'Müller-Façade',
+      'Øresund',
+    ]);
+    expect(field(bodiesOf('setMeansOfPayment')[0]!, 'additionalInformation')).toBe('RefNr PAYID-ÄÖÜ-ß');
+  });
+
+  it('refuses a catalogue title MÖVE would write with question marks', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const order = orderOf({
+      items: [{ kind: 'catalog', variantId: '8000000-01', titles: ['Sofa ✓'], quantity: 1, price: { amount: 99900, currency: 'EUR' } }],
+    });
+    const error = await submitOrder(moeveClientOf(settings), order, memoryStore().store, settings).catch((caught: unknown) => caught);
+    expect((error as AmetrasValidationError).field).toBe('items.0.titles.0');
   });
 });

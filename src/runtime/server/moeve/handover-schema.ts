@@ -68,13 +68,14 @@ export const HandoverItem = z.discriminatedUnion('kind', [
     validUntil: IsoDate,
     description: z.string().optional(),
   }),
-  /** A promotion or credit, booked as `discountArticle` with its negative amount. */
+  /** A promotion or credit, booked as `discountArticle`. Its amount is negative, and `total` counts it with that sign. */
   z.strictObject({ kind: z.literal('discount'), amount: Money }),
 ]);
 
 export const HandoverPayment = z.strictObject({
   /** A key of `codeMappings.meansOfPayment` and of `paymentReferences`. */
   meansOfPayment: Text,
+  /** What the customer pays: the total, or with a deposit at least the deposit and at most the total. */
   amount: Money,
   transactionReference: z.string().optional(),
   deposit: z.strictObject({ amount: Money, date: IsoDate }).optional(),
@@ -99,6 +100,7 @@ export const HandoverOrder = z.strictObject({
   /** The store key, as text, of the store the customer collects the order at; makes the order a pickup. */
   pickupLocationId: z.string().optional(),
   items: z.array(HandoverItem).min(1),
+  /** Quantity × price of every listed and catalogue item, plus vouchers, discounts and shipping costs, in minor units. */
   total: Money,
   shipping: z.strictObject({ method: Text, costs: Money.optional() }),
   payment: HandoverPayment,
@@ -112,12 +114,21 @@ export type HandoverOrder = z.input<typeof HandoverOrder>;
 export type ParsedHandoverOrder = z.output<typeof HandoverOrder>;
 export type HandoverItem = z.output<typeof HandoverItem>;
 
-export const HANDOVER_STEPS = ['head', 'deliveryAddress', 'positions', 'payment', 'check', 'coupons', 'done'] as const;
+export const HANDOVER_STEPS = ['customer', 'head', 'deliveryAddress', 'positions', 'payment', 'check', 'coupons', 'done'] as const;
+
+/** Steps whose write MÖVE cannot tell apart from a second one, so a run that dies during them must not repeat them. */
+export const IN_FLIGHT_STEPS = ['customer', 'head', 'deliveryAddress', 'payment', 'coupons'] as const;
 
 export const HandoverState = z.strictObject({
   /** The step the next run starts at; every step before it has reached MÖVE. */
   step: z.enum(HANDOVER_STEPS),
-  customerNumber: z.number().int().positive(),
+  /** A hash of the parsed order the handover began with; a retry must carry the same order. */
+  orderHash: z.string().min(1),
+  /** Set while the step's write is under way; still set on resume, the write may have reached MÖVE unrecorded. */
+  inFlight: z.enum(IN_FLIGHT_STEPS).optional(),
+  /** The coupon, by its index among the order's vouchers, whose issue is in flight. */
+  inFlightCouponIndex: z.number().int().nonnegative().optional(),
+  customerNumber: z.number().int().positive().optional(),
   salesContractNumber: z.number().int().positive().optional(),
   typeOfSalesContract: z.number().int().nonnegative().optional(),
   /** Positions MÖVE refused for stock or article reasons on the last run. */

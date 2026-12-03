@@ -1,5 +1,5 @@
 import { checkLength, dateToMoeve, encodeFixed, MOEVE_TIME_ZONE, moeveDateAt, moneyToMoeve, quantityToMoeve, toMoeveText } from './codec';
-import { AmetrasError, AmetrasValidationError } from './errors';
+import { AmetrasError, AmetrasValidationError, MOEVE_TIMEOUT_CODE } from './errors';
 import { HandoverOrder as HandoverOrderSchema, HandoverState as HandoverStateSchema } from './handover-schema';
 import { createCustomerDummy, setMeansOfPaymentDummy } from './layouts';
 import type { MoeveCallOptions, MoeveClient } from './client';
@@ -99,9 +99,18 @@ const parseOrder = (input: unknown): ParsedHandoverOrder => {
   throw refuse(field, issue.code === 'unrecognized_keys' ? 'is not a field of a handover order' : issue.message);
 };
 
+const questionMarksIn = (text: string) => text.split('?').length - 1;
+
+/** Text in MÖVE's character set; a character it would write as `?` is refused rather than lost. */
+const moeveTextOf = (field: string, value: string): string => {
+  const text = toMoeveText(value);
+  if (questionMarksIn(text) > questionMarksIn(value)) throw refuse(field, 'holds characters MÖVE cannot store');
+  return text;
+};
+
 /** Text in MÖVE's character set, within its length; empty text is left out. */
 const textOf = (field: string, value: string | undefined, max: number): string | undefined => {
-  const text = value === undefined ? '' : toMoeveText(value.trim());
+  const text = value === undefined ? '' : moeveTextOf(field, value.trim());
   if (!text) return undefined;
   checkLength(field, text, max);
   return text;
@@ -269,7 +278,7 @@ const positionsOf = (order: ParsedHandoverOrder, settings: HandoverSettings): Pl
       default: {
         const { itemNumber, itemVersion } = articleOf(`${at}.variantId`, item.variantId);
         const descriptions = Object.fromEntries(
-          item.titles.map((title, line) => [`itemDescription${line + 1}`, toMoeveText(title.trim())])
+          item.titles.map((title, line) => [`itemDescription${line + 1}`, moeveTextOf(`${at}.titles.${line}`, title.trim())])
         );
         const quantity = quantityToMoeve(item.quantity, QUANTITY_DECIMALS, settings);
         const unitPrice = amountOf(`${at}.price`, item.price, settings);
@@ -295,6 +304,7 @@ const positionsOf = (order: ParsedHandoverOrder, settings: HandoverSettings): Pl
   const positions = order.items.map(itemPosition);
 
   const costs = shipping.costs;
+  if (costs) amountOf('shipping.costs', costs, settings);
   if (costs && costs.amount < 0) throw refuse('shipping.costs', 'must not be below 0');
   if (costs && costs.amount > 0) {
     const articles = settings.shippingCostArticles;
@@ -324,10 +334,11 @@ const paymentOf = (order: ParsedHandoverOrder, settings: HandoverSettings): ((re
   const meansOfPayment = codeOf(settings.codeMappings?.meansOfPayment, 'meansOfPayment', payment.meansOfPayment, 'payment.meansOfPayment');
   const amount = amountOf('payment.amount', payment.amount, settings);
   const rules = settings.paymentReferences ?? {};
-  const reference = paymentReferenceOf(
-    payment.transactionReference,
-    Object.hasOwn(rules, payment.meansOfPayment) ? rules[payment.meansOfPayment] : undefined
-  );
+  const rule = Object.hasOwn(rules, payment.meansOfPayment) ? rules[payment.meansOfPayment] : undefined;
+  // The reference finds the payment at the provider, so a substituted character would point at nothing.
+  if (payment.transactionReference) exactTextOf('payment.transactionReference', payment.transactionReference.trim());
+  if (rule?.prefix) exactTextOf(`paymentReferences.${payment.meansOfPayment}.prefix`, rule.prefix);
+  const reference = paymentReferenceOf(payment.transactionReference, rule);
 
   const dummy: Record<string, string | number> = { externalOrderNumber: order.externalOrderNumber };
   if (payment.deposit) {
@@ -347,7 +358,9 @@ const paymentOf = (order: ParsedHandoverOrder, settings: HandoverSettings): ((re
     dummy.depositDate = isoDateOf('payment.deposit.date', date);
   }
   if (payment.klarna) {
-    dummy.klarnaReservation = textOf('payment.klarna.reservation', payment.klarna.reservation, widthOf('klarnaReservation'))!;
+    const reservation = exactTextOf('payment.klarna.reservation', payment.klarna.reservation);
+    checkLength('payment.klarna.reservation', reservation, widthOf('klarnaReservation'));
+    dummy.klarnaReservation = reservation;
     const term = textOf('payment.klarna.paymentTerm', payment.klarna.paymentTerm, widthOf('klarnaPaymentTerm'));
     if (term) dummy.klarnaPaymentTerm = term;
   }
@@ -359,9 +372,29 @@ const paymentOf = (order: ParsedHandoverOrder, settings: HandoverSettings): ((re
     numberOfSalesContract: ref.numberOfSalesContract,
     meansOfPayment,
     amount,
-    additionalInformation: reference === undefined ? undefined : toMoeveText(reference),
+    additionalInformation: reference,
     dummy: encoded,
   });
+};
+
+/** The total must be what the lines and shipping come to, and the payment what is due now, or MÖVE books a wrong sum. */
+const reconcile = (order: ParsedHandoverOrder) => {
+  const sum = order.items.reduce((cents, item) => {
+    if (item.kind === 'discount') return cents + item.amount.amount;
+    if (item.kind === 'voucher') return cents + item.price.amount;
+    return cents + Math.round(item.quantity * item.price.amount);
+  }, order.shipping.costs?.amount ?? 0);
+  const total = order.total.amount;
+  if (total !== sum) throw refuse('total', `is ${total} cents, and the items and shipping costs come to ${sum}`);
+
+  const paid = order.payment.amount.amount;
+  const deposit = order.payment.deposit?.amount.amount;
+  if (deposit === undefined) {
+    if (paid !== total) throw refuse('payment.amount', `is ${paid} cents and must equal the total of ${total} without a deposit`);
+    return;
+  }
+  if (deposit > paid) throw refuse('payment.deposit.amount', `is ${deposit} cents, above the payment of ${paid}`);
+  if (paid > total) throw refuse('payment.amount', `is ${paid} cents, above the total of ${total}`);
 };
 
 const valueAt = (value: unknown, path: string[]): unknown[] => {
@@ -487,6 +520,7 @@ export const planHandover = (input: unknown, settings: HandoverSettings, today: 
 
   const positions = positionsOf(order, settings);
   const payment = paymentOf(order, settings);
+  reconcile(order);
   const coupons = order.items.flatMap((item, index) => {
     if (item.kind !== 'voucher') return [];
     amountOf(`items.${index}.price`, item.price, settings);
@@ -540,8 +574,8 @@ const readState = async (store: HandoverStore, key: string): Promise<HandoverSta
 };
 
 const contractOf = (state: HandoverState, key: string): ContractRef => {
-  if (state.salesContractNumber === undefined || state.typeOfSalesContract === undefined) {
-    throw refuse('handoverState', `stored for order ${key} is at ${state.step} without a sales contract number`);
+  if (state.customerNumber === undefined || state.salesContractNumber === undefined || state.typeOfSalesContract === undefined) {
+    throw refuse('handoverState', `stored for order ${key} is at ${state.step} without a customer and sales contract number`);
   }
   return {
     numberOfCustomer: state.customerNumber,
@@ -555,11 +589,59 @@ const omit = <T extends object, K extends keyof T>(value: T, key: K): Omit<T, K>
   return rest;
 };
 
+const withoutMarker = (state: HandoverState): HandoverState => omit(omit(state, 'inFlight'), 'inFlightCouponIndex');
+
+type InFlightStep = NonNullable<HandoverState['inFlight']>;
+
+const IN_FLIGHT_OPERATIONS = {
+  customer: 'createCustomer',
+  head: 'createSalesContractHeadExt01002',
+  deliveryAddress: 'createAddressOfDelivery',
+  payment: 'setMeansOfPayment',
+  coupons: 'createCoupon',
+} as const satisfies Record<InFlightStep, string>;
+
+const stableJsonOf = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stableJsonOf).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value).filter(([, each]) => each !== undefined);
+    // Keys of one object are unique, so no two compare equal.
+    entries.sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${entries.map(([name, each]) => `${JSON.stringify(name)}:${stableJsonOf(each)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+};
+
+/** SHA-256 of the parsed order with its keys sorted, so the same order hashes alike however it was assembled. */
+export const orderHashOf = async (order: HandoverOrder): Promise<string> => {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableJsonOf(parseOrder(order))));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
+const inFlightErrorOf = (state: HandoverState, order: ParsedHandoverOrder): AmetrasError => {
+  const operation = IN_FLIGHT_OPERATIONS[state.inFlight!];
+  const vouchers = order.items.flatMap((item) => (item.kind === 'voucher' ? [item] : []));
+  const coupon = state.inFlight === 'coupons' ? vouchers[state.inFlightCouponIndex ?? -1]?.couponNumber : undefined;
+  const on = [
+    state.salesContractNumber === undefined ? '' : ` on sales contract ${state.salesContractNumber}`,
+    coupon === undefined ? '' : ` for coupon ${coupon}`,
+  ].join('');
+  return new AmetrasError(operation, 0, [
+    {
+      code: 0,
+      message:
+        `order ${order.externalOrderNumber} stopped while ${operation} was under way${on}. The record may already exist in MÖVE: ` +
+        'reconcile it there and clear inFlight from the stored handover state before a retry',
+    },
+  ]);
+};
+
 /**
  * Writes a placed storefront order into MÖVE as a sales contract: the customer if new, the head, the delivery address,
  * the positions, the means of payment and the head check, then issues sold vouchers. MÖVE has no transaction, so the
  * state after each step goes to `store` under the external order number and a retry resumes where the last run
- * stopped; a completed order answers its sales contract number without calling MÖVE.
+ * stopped; a completed order answers its sales contract number without calling MÖVE. A run that died during a write
+ * MÖVE cannot detect a second time leaves that step marked, and the retry stops for a person to reconcile it.
  */
 export const submitOrder = async (
   moeve: MoeveClient,
@@ -567,32 +649,53 @@ export const submitOrder = async (
   store: HandoverStore,
   settings: HandoverSettings
 ): Promise<{ salesContractNumber: number; resumed: boolean }> => {
-  const key = parseOrder(order).externalOrderNumber;
+  const parsed = parseOrder(order);
+  const key = parsed.externalOrderNumber;
+  const orderHash = await orderHashOf(order);
   const stored = await readState(store, key);
+  if (stored && stored.orderHash !== orderHash) {
+    throw new AmetrasValidationError(
+      'order',
+      `order ${key} differs from the order its stored handover began with, so a retry would write a different order into the same sales contract`
+    );
+  }
   if (stored?.step === 'done') return { salesContractNumber: contractOf(stored, key).numberOfSalesContract, resumed: true };
+  if (stored?.inFlight) throw inFlightErrorOf(stored, parsed);
 
   const plan = planHandover(order, settings, new Date(`${moeveDateAt(new Date())}T00:00:00Z`));
-  let state: HandoverState;
+  let state: HandoverState =
+    stored ??
+    (plan.customerNumber === undefined ?
+      { step: 'customer', orderHash }
+    : { step: 'head', orderHash, customerNumber: plan.customerNumber });
   const save = async (next: HandoverState) => {
     state = next;
     await store.set(key, next);
   };
-
-  if (stored) {
-    state = stored;
-  } else {
-    let customerNumber = plan.customerNumber;
-    if (customerNumber === undefined) {
-      const created = (await moeve.call('createCustomer', plan.customer!)).output[0]?.numberOfCustomer;
-      if (!created)
-        throw new AmetrasError('createCustomer', 0, [{ code: 0, message: 'MÖVE created the customer without a customer number' }]);
-      customerNumber = created;
+  const settle = (patch: Partial<HandoverState>) => save({ ...withoutMarker(state), ...patch });
+  /** Marks the step before its write and keeps the mark unless MÖVE refused, since then it wrote nothing. */
+  const write = async <T>(step: InFlightStep, call: () => Promise<T>, couponIndex?: number): Promise<T> => {
+    await save({ ...state, inFlight: step, ...(couponIndex === undefined ? {} : { inFlightCouponIndex: couponIndex }) });
+    try {
+      return await call();
+    } catch (error) {
+      // A timeout MÖVE reports may still have written, as may a request that got no answer at all.
+      if (error instanceof AmetrasError && error.code !== MOEVE_TIMEOUT_CODE) await settle({});
+      throw error;
     }
-    await save({ step: 'head', customerNumber });
+  };
+
+  if (state.step === 'customer') {
+    const created = (await write('customer', () => moeve.call('createCustomer', plan.customer!))).output[0]?.numberOfCustomer;
+    if (!created)
+      throw new AmetrasError('createCustomer', 0, [{ code: 0, message: 'MÖVE created the customer without a customer number' }]);
+    await settle({ step: 'head', customerNumber: created });
   }
 
-  if (state!.step === 'head') {
-    const answer = (await moeve.call('createSalesContractHeadExt01002', plan.head({ numberOfCustomer: state!.customerNumber }))).output[0];
+  if (state.step === 'head') {
+    const numberOfCustomer = state.customerNumber;
+    if (numberOfCustomer === undefined) throw refuse('handoverState', `stored for order ${key} is at head without a customer number`);
+    const answer = (await write('head', () => moeve.call('createSalesContractHeadExt01002', plan.head({ numberOfCustomer })))).output[0];
     if (!answer?.numberOfSalesContract || answer.typeOfSalesContract === undefined) {
       // The head may exist in MÖVE all the same, so the error carries whatever number came back for whoever clears it up.
       throw new AmetrasError('createSalesContractHeadExt01002', 0, [
@@ -602,27 +705,29 @@ export const submitOrder = async (
         },
       ]);
     }
-    await save({
-      ...state!,
+    await settle({
       step: plan.deliveryAddress ? 'deliveryAddress' : 'positions',
       salesContractNumber: answer.numberOfSalesContract,
       typeOfSalesContract: answer.typeOfSalesContract,
     });
   }
 
-  const ref = contractOf(state!, key);
+  const ref = contractOf(state, key);
 
-  if (state!.step === 'deliveryAddress') {
-    if (plan.deliveryAddress) {
-      const success = (await moeve.call('createAddressOfDelivery', plan.deliveryAddress(ref))).output[0]?.success;
+  if (state.step === 'deliveryAddress') {
+    const { deliveryAddress } = plan;
+    if (deliveryAddress) {
+      const success = (await write('deliveryAddress', () => moeve.call('createAddressOfDelivery', deliveryAddress(ref)))).output[0]
+        ?.success;
       if (success?.trim().toUpperCase() === 'N') {
+        await settle({});
         throw new AmetrasError('createAddressOfDelivery', 0, [{ code: 0, message: 'MÖVE answered the delivery address with Success N' }]);
       }
     }
-    await save({ ...state!, step: 'positions' });
+    await settle({ step: 'positions' });
   }
 
-  if (state!.step === 'positions') {
+  if (state.step === 'positions') {
     // Only a resumed run can meet positions MÖVE already holds, from a run that stopped part-way.
     const existing =
       stored?.step === 'positions' ?
@@ -647,8 +752,7 @@ export const submitOrder = async (
       }
     }
     if (failures.length) {
-      await save({
-        ...state!,
+      await settle({
         failedPositions: failures.map(({ position, error }) => ({
           positionNumber: position.positionNumber,
           variantId: position.variantId,
@@ -657,34 +761,39 @@ export const submitOrder = async (
       });
       throw positionFailureOf(failures);
     }
-    await save({ ...omit(state!, 'failedPositions'), step: 'payment' });
+    await save({ ...omit(withoutMarker(state), 'failedPositions'), step: 'payment' });
   }
 
-  if (state!.step === 'payment') {
-    await moeve.call('setMeansOfPayment', plan.payment(ref));
-    await save({ ...state!, step: 'check' });
+  if (state.step === 'payment') {
+    await write('payment', () => moeve.call('setMeansOfPayment', plan.payment(ref)));
+    await settle({ step: 'check' });
   }
 
-  if (state!.step === 'check') {
+  if (state.step === 'check') {
     await moeve.call('checkSalesContractHead', {
       numberOfSalesContract: ref.numberOfSalesContract,
       typeOfSalesContract: ref.typeOfSalesContract,
     });
-    await save({ ...state!, step: plan.coupons.length ? 'coupons' : 'done' });
+    await settle({ step: plan.coupons.length ? 'coupons' : 'done' });
   }
 
-  if (state!.step === 'coupons') {
-    for (const coupon of plan.coupons) {
-      const issued = state!.issuedCoupons ?? [];
+  if (state.step === 'coupons') {
+    for (const [index, coupon] of plan.coupons.entries()) {
+      const issued = state.issuedCoupons ?? [];
       if (issued.includes(coupon.couponNumber)) continue;
-      await issueCoupon(
-        moeve,
-        { currency: settings.currency, amountsWithDecimalPoint: settings.amountsWithDecimalPoint },
-        { ...coupon, customerNumber: ref.numberOfCustomer }
+      await write(
+        'coupons',
+        () =>
+          issueCoupon(
+            moeve,
+            { currency: settings.currency, amountsWithDecimalPoint: settings.amountsWithDecimalPoint },
+            { ...coupon, customerNumber: ref.numberOfCustomer }
+          ),
+        index
       );
-      await save({ ...state!, issuedCoupons: [...issued, coupon.couponNumber] });
+      await settle({ issuedCoupons: [...issued, coupon.couponNumber] });
     }
-    await save({ ...state!, step: 'done' });
+    await settle({ step: 'done' });
   }
 
   return { salesContractNumber: ref.numberOfSalesContract, resumed: stored !== undefined };
