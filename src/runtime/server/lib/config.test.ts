@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ametrasConfig, defaultStoreKeyOf, isEnabled, moeveClientOf } from './config';
+import type { AmetrasConfig } from './config';
 
 const live = () => ({
   endpoint: 'https://gateway.example/moeve',
@@ -157,6 +158,11 @@ describe('ametrasConfig', () => {
       { ...live(), codeMappings: { couponStatus: { I: 'blocked' } } },
       /"codeMappings\.couponStatus\.I"/,
     ],
+    ['features that are not an object', { ...live(), features: ['newsletter'] }, /"features"/],
+    ['a feature switched by the text "false"', { ...live(), features: { newsletter: 'false' } }, /"features\.newsletter".*string/],
+    ['a feature switched by the text "true"', { ...live(), features: { newsletter: 'true' } }, /"features\.newsletter".*string/],
+    ['a feature switched by a number', { ...live(), features: { newsletter: 1 } }, /"features\.newsletter".*number/],
+    ['an unknown feature', { ...live(), features: { newsleter: true } }, /"features\.newsleter"/],
     ['address lookup settings that are not an object', { ...live(), addressLookup: 'DE' }, /"addressLookup"/],
     [
       'a default country that is no two-letter code',
@@ -295,6 +301,14 @@ describe('isEnabled', () => {
     for (const feature of ['stock', 'orders', 'appointments', 'customerCard', 'coupons', 'selectionOrders', 'addressLookup'] as const) {
       expect(isEnabled(config, feature), feature).toBe(true);
     }
+  });
+
+  it('switches a feature only by a boolean, even in a config that skipped validation', () => {
+    const raw = (features: Record<string, unknown>) => ({ features }) as unknown as AmetrasConfig;
+    expect(isEnabled(raw({ newsletter: 'true' }), 'newsletter')).toBe(false);
+    expect(isEnabled(raw({ newsletter: 1 }), 'newsletter')).toBe(false);
+    expect(isEnabled(raw({ stock: 'false' }), 'stock')).toBe(true);
+    expect(isEnabled(raw({ stock: false }), 'stock')).toBe(false);
   });
 });
 

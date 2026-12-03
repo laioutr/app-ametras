@@ -17,6 +17,7 @@ import type {
 import type { MoeveClient } from '../moeve';
 import { name } from '../../../../package.json';
 import {
+  AMETRAS_FEATURES,
   assertLiveConnection,
   CUSTOMER_CARD_MEDIA,
   CUSTOMER_CARD_OPERATIONS,
@@ -255,6 +256,21 @@ const readAppointments = (value: unknown): AmetrasConfig['appointments'] => {
   return { maxDateRequests, ...(defaultDayTimeCode === undefined ? {} : { defaultDayTimeCode: defaultDayTimeCode.trim() }) };
 };
 
+// A switch the server cannot read as a boolean fails the start: the text "false" would otherwise switch a feature on.
+const readFeatures = (value: unknown): Partial<Record<AmetrasFeature, boolean>> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw configError('the option "features" must be an object of feature to true or false.');
+  for (const [feature, flag] of Object.entries(value)) {
+    if (!AMETRAS_FEATURES.includes(feature as AmetrasFeature)) {
+      throw configError(`the option "features.${feature}" names no feature; features are ${AMETRAS_FEATURES.join(', ')}.`);
+    }
+    if (typeof flag !== 'boolean') {
+      throw configError(`the option "features.${feature}" must be true or false, not a ${flag === null ? 'null' : typeof flag}.`);
+    }
+  }
+  return value as Partial<Record<AmetrasFeature, boolean>>;
+};
+
 const readAddressLookup = (value: unknown): AmetrasAddressLookupOptions => {
   if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "addressLookup" must be an object.');
   const { defaultCountry } = (value ?? {}) as Record<string, unknown>;
@@ -332,7 +348,7 @@ const read = (raw: unknown): AmetrasConfig => {
     currency,
     amountsWithDecimalPoint: options.amountsWithDecimalPoint === true,
     gatewayHeaders,
-    features: copyOf(options.features),
+    features: readFeatures(copyOf(options.features)),
     mandatoryFields: copyOf(options.mandatoryFields),
     codeMappings: readCodeMappings(copyOf(options.codeMappings)),
     stores: readStores(copyOf(options.stores)),
@@ -376,8 +392,10 @@ export const defaultStoreKeyOf = (config: AmetrasConfig): number => {
  */
 const OFF_BY_DEFAULT: ReadonlySet<AmetrasFeature> = new Set(['newsletter']);
 
-export const isEnabled = (config: AmetrasConfig, feature: AmetrasFeature): boolean =>
-  config.features?.[feature] ?? !OFF_BY_DEFAULT.has(feature);
+export const isEnabled = (config: AmetrasConfig, feature: AmetrasFeature): boolean => {
+  const flag: unknown = config.features?.[feature];
+  return OFF_BY_DEFAULT.has(feature) ? flag === true : flag !== false;
+};
 
 /**
  * A new client per request: the client keeps the MÖVE session it signed in with, and a fresh one per request means an

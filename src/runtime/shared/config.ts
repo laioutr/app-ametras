@@ -2,8 +2,18 @@ import type { LocationAddress } from '@laioutr-core/canonical-types';
 import type { OpeningHours } from '@laioutr-core/core-types/common';
 import type { z } from 'zod/v4';
 
-export type AmetrasFeature =
-  'stock' | 'orders' | 'appointments' | 'customerCard' | 'coupons' | 'selectionOrders' | 'addressLookup' | 'newsletter';
+export const AMETRAS_FEATURES = [
+  'stock',
+  'orders',
+  'appointments',
+  'customerCard',
+  'coupons',
+  'selectionOrders',
+  'addressLookup',
+  'newsletter',
+] as const;
+
+export type AmetrasFeature = (typeof AMETRAS_FEATURES)[number];
 
 /** Unless a field says otherwise, keys are Laioutr-side identifiers and values the MÖVE codes. */
 export interface AmetrasCodeMappings {
