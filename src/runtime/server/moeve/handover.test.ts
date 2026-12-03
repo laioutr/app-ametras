@@ -634,6 +634,61 @@ describe('submitOrder: validation before any call', () => {
     ['an email address MÖVE cannot carry as it is', { email: 'łukasz@example.test' }, 'email'],
     ['a customer card number of 18 digits', { customerCardNumber: '1'.repeat(18) }, 'customerCardNumber'],
     ['an order without items', { items: [] }, 'items'],
+    [
+      'a total below 0',
+      {
+        items: [
+          { kind: 'listed', variantId: '1000001-01', quantity: 1, price: { amount: 1000, currency: 'EUR' } },
+          { kind: 'discount', amount: { amount: -2000, currency: 'EUR' } },
+        ],
+        shipping: { method: 'freight' },
+      },
+      'total',
+    ],
+    [
+      'a payment below 0',
+      {
+        payment: {
+          meansOfPayment: 'invoice',
+          amount: { amount: -1, currency: 'EUR' },
+          deposit: { amount: { amount: 100, currency: 'EUR' }, date: '2026-12-10' },
+        },
+      },
+      'payment.amount',
+    ],
+    [
+      'a voucher worth nothing',
+      {
+        items: [
+          {
+            kind: 'voucher',
+            variantId: '7000000-01',
+            price: { amount: 0, currency: 'EUR' },
+            couponNumber: 880100,
+            validUntil: '2029-12-31',
+          },
+        ],
+        shipping: { method: 'freight' },
+      },
+      'items.0.price',
+    ],
+    [
+      'a voucher description MÖVE would write with question marks',
+      {
+        items: [
+          {
+            kind: 'voucher',
+            variantId: '7000000-01',
+            price: { amount: 5000, currency: 'EUR' },
+            couponNumber: 880100,
+            validUntil: '2029-12-31',
+            description: 'Gutschein ★',
+          },
+        ],
+        shipping: { method: 'freight' },
+      },
+      'items.0.description',
+    ],
     ['a total other than what the lines and shipping come to', { total: { amount: TOTAL + 1, currency: 'EUR' } }, 'total'],
     [
       'a payment other than the total without a deposit',
@@ -805,6 +860,23 @@ describe('paymentReferenceOf', () => {
 });
 
 describe('submitOrder: money', () => {
+  it('books an order whose discount brings the total to 0', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const order = orderOf({
+      items: [
+        { kind: 'listed', variantId: '1000001-01', quantity: 1, price: { amount: 1000, currency: 'EUR' } },
+        { kind: 'discount', amount: { amount: -1000, currency: 'EUR' } },
+      ],
+      shipping: { method: 'freight' },
+    });
+
+    await expect(submitOrder(moeveClientOf(settings), order, memoryStore().store, settings)).resolves.toMatchObject({
+      salesContractNumber: 900123,
+    });
+    expect(field(bodiesOf('setMeansOfPayment')[0]!, 'amount')).toBe('0');
+  });
+
   it('books an order whose lines, discount and shipping come to its total', async () => {
     mockMoeve();
     const settings = settingsOf();
@@ -877,6 +949,7 @@ describe('submitOrder: interrupted steps', () => {
 
     expect(error).toBeInstanceOf(AmetrasError);
     expect((error as Error).message).toMatch(/LA-1001.*setMeansOfPayment.*900123.*reconcile/);
+    expect((error as Error).message).toMatch(/if MÖVE holds it, set step to check; if it does not, remove inFlight/);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -915,10 +988,34 @@ describe('submitOrder: interrupted steps', () => {
     expect(states.get('LA-1001')).toMatchObject({ step: 'head' });
     expect(states.get('LA-1001')).not.toHaveProperty('inFlight');
 
+    sent.length = 0;
     await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).resolves.toEqual({
       salesContractNumber: 900123,
       resumed: true,
     });
+    expect(operations()[0]).toBe('createSalesContractHeadExt01002');
+  });
+
+  it('keeps the marker when MÖVE refuses beside output, so a retry stops for reconciliation', async () => {
+    const committed = ANSWERS.createSalesContractHeadExt01002!.replace(
+      '</outputCreateSalesContractHeadExt01002>',
+      '</outputCreateSalesContractHeadExt01002><exception><code>4711</code><message>warning</message></exception>'
+    );
+    mockMoeve({ createSalesContractHeadExt01002: committed });
+    const settings = settingsOf();
+    const { store, states } = memoryStore();
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).rejects.toMatchObject({ hadOutput: true });
+    expect(states.get('LA-1001')).toMatchObject({ step: 'head', inFlight: 'head' });
+
+    vi.restoreAllMocks();
+    sent.length = 0;
+    const fetch = mockMoeve();
+    const error = await submitOrder(moeveClientOf(settings), orderOf(), store, settings).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AmetrasError);
+    expect((error as Error).message).toMatch(/LA-1001.*createSalesContractHeadExt01002.*may already exist in MÖVE.*reconcile/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('refuses a retry whose order changed, before any call', async () => {

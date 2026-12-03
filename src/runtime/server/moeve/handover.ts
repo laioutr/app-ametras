@@ -1,5 +1,5 @@
 import { checkLength, dateToMoeve, encodeFixed, MOEVE_TIME_ZONE, moeveDateAt, moneyToMoeve, quantityToMoeve, toMoeveText } from './codec';
-import { AmetrasError, AmetrasValidationError, MOEVE_TIMEOUT_CODE } from './errors';
+import { AmetrasError, AmetrasValidationError } from './errors';
 import { HandoverOrder as HandoverOrderSchema, HandoverState as HandoverStateSchema } from './handover-schema';
 import { createCustomerDummy, setMeansOfPaymentDummy } from './layouts';
 import type { MoeveCallOptions, MoeveClient } from './client';
@@ -379,6 +379,8 @@ const paymentOf = (order: ParsedHandoverOrder, settings: HandoverSettings): ((re
 
 /** The total must be what the lines and shipping come to, and the payment what is due now, or MÖVE books a wrong sum. */
 const reconcile = (order: ParsedHandoverOrder) => {
+  if (order.total.amount < 0) throw refuse('total', 'must not be below 0');
+  if (order.payment.amount.amount < 0) throw refuse('payment.amount', 'must not be below 0');
   const sum = order.items.reduce((cents, item) => {
     if (item.kind === 'discount') return cents + item.amount.amount;
     if (item.kind === 'voucher') return cents + item.price.amount;
@@ -526,7 +528,13 @@ export const planHandover = (input: unknown, settings: HandoverSettings, today: 
     amountOf(`items.${index}.price`, item.price, settings);
     isoDateOf(`items.${index}.validUntil`, item.validUntil);
     return [
-      { couponNumber: item.couponNumber, pin: item.pin, value: item.price, validUntil: item.validUntil, description: item.description },
+      {
+        couponNumber: item.couponNumber,
+        pin: item.pin,
+        value: item.price,
+        validUntil: item.validUntil,
+        description: item.description === undefined ? undefined : moeveTextOf(`items.${index}.description`, item.description),
+      },
     ];
   });
 
@@ -618,6 +626,15 @@ export const orderHashOf = async (order: HandoverOrder): Promise<string> => {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 };
 
+/** What a person records in the handover state once MÖVE turns out to hold the write. */
+const RECORD_IN_STATE: Record<InFlightStep, string> = {
+  customer: 'store its number as customerNumber and set step to head',
+  head: 'store its number and type as salesContractNumber and typeOfSalesContract and set step to deliveryAddress, or positions without a delivery address',
+  deliveryAddress: 'set step to positions',
+  payment: 'set step to check',
+  coupons: 'add the coupon number to issuedCoupons',
+};
+
 const inFlightErrorOf = (state: HandoverState, order: ParsedHandoverOrder): AmetrasError => {
   const operation = IN_FLIGHT_OPERATIONS[state.inFlight!];
   const vouchers = order.items.flatMap((item) => (item.kind === 'voucher' ? [item] : []));
@@ -630,8 +647,9 @@ const inFlightErrorOf = (state: HandoverState, order: ParsedHandoverOrder): Amet
     {
       code: 0,
       message:
-        `order ${order.externalOrderNumber} stopped while ${operation} was under way${on}. The record may already exist in MÖVE: ` +
-        'reconcile it there and clear inFlight from the stored handover state before a retry',
+        `order ${order.externalOrderNumber} stopped while ${operation} was under way${on}. The record may already exist in MÖVE, ` +
+        `so reconcile by hand: if MÖVE holds it, ${RECORD_IN_STATE[state.inFlight!]}; if it does not, remove inFlight. ` +
+        'Removing inFlight while the record exists writes it a second time',
     },
   ]);
 };
@@ -673,14 +691,14 @@ export const submitOrder = async (
     await store.set(key, next);
   };
   const settle = (patch: Partial<HandoverState>) => save({ ...withoutMarker(state), ...patch });
-  /** Marks the step before its write and keeps the mark unless MÖVE refused, since then it wrote nothing. */
+  /** Marks the step before its write and keeps the mark unless MÖVE refused without output. */
   const write = async <T>(step: InFlightStep, call: () => Promise<T>, couponIndex?: number): Promise<T> => {
     await save({ ...state, inFlight: step, ...(couponIndex === undefined ? {} : { inFlightCouponIndex: couponIndex }) });
     try {
       return await call();
     } catch (error) {
-      // A timeout MÖVE reports may still have written, as may a request that got no answer at all.
-      if (error instanceof AmetrasError && error.code !== MOEVE_TIMEOUT_CODE) await settle({});
+      // Only a refusal with nothing beside it shows MÖVE wrote nothing; output, no answer or the unexpected may hide a write.
+      if (error instanceof AmetrasError && !error.hadOutput) await settle({});
       throw error;
     }
   };

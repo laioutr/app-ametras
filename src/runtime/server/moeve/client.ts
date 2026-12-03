@@ -60,7 +60,7 @@ const settle = (op: string, raw: MoeveRawResult): { output: unknown[]; loopId?: 
     if (failing.some((entry) => entry.code === MOEVE_TIMEOUT_CODE)) {
       throw new AmetrasTransportError(op, `MÖVE timed out processing ${op} (code ${MOEVE_TIMEOUT_CODE})`);
     }
-    throw new AmetrasError(op, failing[0]!.code, raw.exceptions);
+    throw new AmetrasError(op, failing[0]!.code, raw.exceptions, raw.output.length > 0);
   }
   return raw.loopId === undefined ? { output: raw.output } : { output: raw.output, loopId: raw.loopId };
 };

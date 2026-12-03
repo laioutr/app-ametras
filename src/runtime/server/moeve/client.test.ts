@@ -403,6 +403,21 @@ describe('createMoeveClient: exceptions', () => {
     });
   });
 
+  it.each([
+    ['without output', '', false],
+    ['beside output', '<outputFetchItem><numberOfStorehouseLocation>3</numberOfStorehouseLocation></outputFetchItem>', true],
+  ])('tells whether a refusal came %s', async (_name, output, hadOutput) => {
+    mockMoeve({
+      fetchItem: envelope('fetchItem', 'fetchItem_out', `${output}<exception><code>7002</code><message>Warnung</message></exception>`),
+    });
+    const error = await createMoeveClient(config)
+      .call('fetchItem', fetchItemInput)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(AmetrasError);
+    expect(error).toMatchObject({ code: 7002, hadOutput });
+  });
+
   it('treats the MÖVE timeout code as a transport failure', async () => {
     mockMoeve({ fetchItem: envelope('fetchItem', 'fetchItem_out', '<exception><code>9999</code></exception>') });
 
