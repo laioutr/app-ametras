@@ -420,12 +420,11 @@ describe('dispatch key and pickup location', () => {
 });
 
 describe('orderDetailsOf', () => {
-  it('reads deposit, open amount, delivery week and codes of the head', () => {
+  it('reads deposit, open amount and codes of the head', () => {
     expect(orderDetailsOf(deliveryHead!, '1-700101', config())).toEqual({
       deposit: { amount: 100000, currency: 'EUR' },
       depositDueDate: '2026-11-02',
       outstanding: { amount: 149900, currency: 'EUR' },
-      deliveryWindowPrecision: 'week',
       deliveryBlocked: false,
       kitchenOrder: false,
       placeOfDispatch: { code: 'L', number: 501 },
@@ -433,18 +432,16 @@ describe('orderDetailsOf', () => {
     });
   });
 
-  it('reads financing and a delivery in a third of a month', () => {
+  it('reads financing', () => {
     expect(orderDetailsOf(kitchenHead!, '1-700103', config())).toMatchObject({
       financing: { amount: { amount: 1290000, currency: 'EUR' }, rates: 36 },
-      deliveryWindowPrecision: 'monthPart',
       kitchenOrder: true,
       codes: { assetCode: 'K' },
     });
   });
 
-  it('reads an exact delivery date and the pickup location', () => {
+  it('reads the pickup location', () => {
     expect(orderDetailsOf(pickupHead!, '1-700102', config())).toMatchObject({
-      deliveryWindowPrecision: 'day',
       placeOfDispatch: {
         code: 'L',
         number: 501,
@@ -530,8 +527,18 @@ describe('orderItemFulfillmentOf', () => {
 describe('orderItemSchedulingOf', () => {
   const all = [sofa!, stool!, assembly!, lamp!];
 
-  it('carries the scheduling flags of a position', () => {
-    expect(orderItemSchedulingOf(sofa!, deliveryHead!, all, config())).toEqual({ deliverySchedulable: true, pickUpSchedulable: false });
+  it('carries the scheduling flags of a position and how exact its expected date is', () => {
+    expect(orderItemSchedulingOf(sofa!, deliveryHead!, all, config())).toEqual({
+      deliverySchedulable: true,
+      pickUpSchedulable: false,
+      expectedDeliveryPrecision: 'week',
+    });
+    expect(orderItemSchedulingOf(lamp!, deliveryHead!, all, config()).expectedDeliveryPrecision).toBe('monthPart');
+  });
+
+  it("takes the precision of the order's date for a position without its own", () => {
+    expect(orderItemSchedulingOf(stool!, head({ deliveryDate: 20260720 }), all, config()).expectedDeliveryPrecision).toBe('day');
+    expect(orderItemSchedulingOf(stool!, head({ deliveryDate: 0 }), all, config())).not.toHaveProperty('expectedDeliveryPrecision');
   });
 
   it('carries the booked delivery and pickup dates', () => {
@@ -566,7 +573,7 @@ describe('orderDeliveriesOf', () => {
         {
           status: 'pending',
           shippingMethod: { kind: 'pickup', externalId: 'H', name: 'H' },
-          expectedDelivery: { earliest: '2027-01-18', latest: '2027-01-24' },
+          expectedDelivery: { earliest: '2027-01-11', latest: '2027-01-20' },
           address: { ...pickupStore.address, firstName: '', lastName: '', company: 'Central warehouse' },
           items: [{ orderItemId: '1-700101-4', quantity: 1 }],
         },
@@ -634,8 +641,42 @@ describe('orderDeliveriesOf', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/1-700101.*partial delivery 2/));
   });
 
-  it('has no window without a readable delivery date', () => {
-    const [delivery] = orderDeliveriesOf(head({ deliveryDate: 0 }), '1-700101', [sofa!], config()).deliveries;
+  it('gives each partial delivery the window of its own positions', () => {
+    const [first, second] = orderDeliveriesOf(head({ deliveryDate: 20270252 }), '1-700101', all, config()).deliveries;
+    expect(first!.expectedDelivery).toEqual({ earliest: '2027-01-18', latest: '2027-01-24' });
+    expect(second!.expectedDelivery).toEqual({ earliest: '2027-01-11', latest: '2027-01-20' });
+  });
+
+  it('runs a window over positions of mixed precision from the first start to the last end', () => {
+    const positions = [
+      position({ positionNumber: 1, dateOfExpectedDeliveryAccording: 20270003 }),
+      position({ positionNumber: 2, dateOfExpectedDeliveryAccording: 20270152 }),
+      position({ positionNumber: 3, dateOfExpectedDeliveryAccording: 20270210 }),
+    ];
+    const [delivery] = orderDeliveriesOf(head(), '1-700101', positions, config()).deliveries;
+    expect(delivery!.expectedDelivery).toEqual({ earliest: '2027-01-11', latest: '2027-02-10' });
+  });
+
+  it("falls back to the order's window when no position has an expected date", () => {
+    const positions = [position({ dateOfExpectedDeliveryAccording: 0 }), position({ positionNumber: 2, dateOfExpectedDeliveryAccording: 0 })];
+    const [delivery] = orderDeliveriesOf(head({ deliveryDate: 20270252 }), '1-700101', positions, config()).deliveries;
+    expect(delivery!.expectedDelivery).toEqual({ earliest: '2027-02-11', latest: '2027-02-20' });
+  });
+
+  it('skips an expected date it cannot read, and warns with the order item', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const positions = [
+      position({ positionNumber: 1, dateOfExpectedDeliveryAccording: 20271399 }),
+      position({ positionNumber: 2, dateOfExpectedDeliveryAccording: 20270210 }),
+    ];
+    const [delivery] = orderDeliveriesOf(head(), '1-700101', positions, config()).deliveries;
+    expect(delivery!.expectedDelivery).toEqual({ earliest: '2027-02-10', latest: '2027-02-10' });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/"1-700101-1".*20271399/));
+  });
+
+  it('has no window when neither its positions nor the order have a readable date', () => {
+    const [delivery] = orderDeliveriesOf(head({ deliveryDate: 0 }), '1-700101', [position({ dateOfExpectedDeliveryAccording: 0 })], config())
+      .deliveries;
     expect(delivery).not.toHaveProperty('expectedDelivery');
   });
 

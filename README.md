@@ -65,10 +65,10 @@ is not found. Nothing is cached: the data belongs to one visitor.
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `ecommerce/order/all`, `ecommerce/order/by-id`                    | The customer's orders, newest first, id `<contract type>-<contract number>`                     |
 | `Order.base`, `state`, `cost`, `addresses`                        | Number and placement time, status from MÖVE's order status, invoice total, billing and delivery |
-| `Order.deliveries`                                                | One delivery per partial delivery: status, method, tracking, expected window, address and lines |
-| `Order.ametrasDetails`                                            | Deposit, open amount, financing, window precision, delivery block, place of dispatch and codes  |
+| `Order.deliveries`                                                | One delivery per partial delivery: status, method, tracking, its own window, address and lines  |
+| `Order.ametrasDetails`                                            | Deposit, open amount, financing, delivery block, place of dispatch and codes                    |
 | `ecommerce/order/items` → `OrderItem.base`, `cost`, `fulfillment` | The positions, id `<order id>-<position number>`; a kitchen order lists none                    |
-| `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, and the dates already booked                        |
+| `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, booked dates and how exact the expected date is     |
 | `ecommerce/order-item/product-variant`                            | The variant of an article position, id `NNNNNNN-NN`                                             |
 
 `codeMappings.orderStatus`, `orderDeliveryStatus` and `positionStatus` replace the documented status meanings, and

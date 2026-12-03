@@ -342,7 +342,7 @@ export const orderAddressesOf = (head: OrderHead, orderId: string, config: Order
   });
 
 type DeliveryWindow = Required<NonNullable<Delivery['expectedDelivery']>> & {
-  precision: NonNullable<OrderDetails['deliveryWindowPrecision']>;
+  precision: NonNullable<OrderItemScheduling['expectedDeliveryPrecision']>;
 };
 
 /** MÖVE writes the expected delivery as an exact day, an ISO week or a part of a month. */
@@ -375,7 +375,6 @@ export const orderDetailsOf = (head: OrderHead, orderId: string, config: OrderCo
     depositDueDate: dateFromMoeve(head.agreedDateOfDeposit),
     outstanding: outstandingOf(head.bottomLineOfSalesContract, config),
     financing: financingAmount || rates ? defined({ amount: financingAmount, rates }) : undefined,
-    deliveryWindowPrecision: deliveryWindowOf(head.deliveryDate)?.precision,
     deliveryBlocked: codeOf(head.deliveryBlock) === DELIVERY_BLOCK,
     kitchenOrder: isKitchenOrder(head),
     placeOfDispatch:
@@ -482,6 +481,8 @@ export const orderItemSchedulingOf = (
     ...schedulingOf(position, head, config, positions),
     deliveryDate: dateFromMoeve(position.scheduledDeliveryDate),
     pickUpDate: dateFromMoeve(position.dateOfPickup),
+    expectedDeliveryPrecision: (deliveryWindowOf(position.dateOfExpectedDeliveryAccording) ?? deliveryWindowOf(head.deliveryDate))
+      ?.precision,
   });
 
 const SHIPPING_METHOD_KINDS: Readonly<Record<string, string>> = { C: 'local-delivery', F: 'local-delivery', H: 'pickup', Z: 'pickup' };
@@ -506,11 +507,39 @@ const pickupAddressOf = (store: Store | undefined, orderId: string): MailingAddr
   return { ...store.address, firstName: '', lastName: '', company: store.name };
 };
 
+/**
+ * The window of a partial delivery from its positions' own expected dates. Where they differ it runs from the first start
+ * to the last end, when the whole delivery is in; without any readable date the order's window holds.
+ */
+export const partialDeliveryWindowOf = (
+  partialDelivery: readonly Pick<OrderPosition, 'positionNumber' | 'dateOfExpectedDeliveryAccording'>[],
+  head: Pick<OrderHead, 'deliveryDate'>,
+  orderId: string
+): NonNullable<Delivery['expectedDelivery']> | undefined => {
+  const windows = partialDelivery.flatMap((position) => {
+    const raw = position.dateOfExpectedDeliveryAccording;
+    if (raw === 0) return [];
+    const window = deliveryWindowOf(raw);
+    if (!window) {
+      warn(`order item "${orderItemIdOf(orderId, position.positionNumber)}": left out its expected delivery ${raw}, which is no MÖVE date.`);
+    }
+    return window ? [window] : [];
+  });
+  if (!windows.length) {
+    const window = deliveryWindowOf(head.deliveryDate);
+    return window && { earliest: window.earliest, latest: window.latest };
+  }
+  // ISO dates sort as text.
+  return {
+    earliest: windows.map((window) => window.earliest).sort()[0]!,
+    latest: windows.map((window) => window.latest).sort().at(-1)!,
+  };
+};
+
 const deliveryOf = (
   partialDelivery: readonly OrderPosition[],
   head: OrderHead,
   orderId: string,
-  window: DeliveryWindow | undefined,
   shipping: () => MailingAddress | undefined,
   config: OrderConfig
 ): Delivery => {
@@ -532,7 +561,7 @@ const deliveryOf = (
     shippingMethod:
       code ? defined({ kind, externalId: code, name: laioutrKeyOf(config.codeMappings?.deliveryCode, code) ?? code }) : undefined,
     tracking: tracking.length ? tracking : undefined,
-    expectedDelivery: window && { earliest: window.earliest, latest: window.latest },
+    expectedDelivery: partialDeliveryWindowOf(partialDelivery, head, orderId),
     address:
       kind === 'pickup' ?
         pickupAddressOf(pickupStoreOf({ deliveryCode: code, placeOfDispatchNumber: head.placeOfDispatchNumber }, orderId, config), orderId)
@@ -544,10 +573,7 @@ const deliveryOf = (
   });
 };
 
-/**
- * One delivery for each of MÖVE's partial deliveries, which ship together. The head's expected date holds for all of
- * them, since MÖVE keeps no date per partial delivery.
- */
+/** One delivery for each of MÖVE's partial deliveries, the positions that ship together. */
 export const orderDeliveriesOf = (
   head: OrderHead,
   orderId: string,
@@ -558,12 +584,11 @@ export const orderDeliveriesOf = (
   for (const position of positions) {
     partialDeliveries.set(position.partialDeliveryCode, [...(partialDeliveries.get(position.partialDeliveryCode) ?? []), position]);
   }
-  const window = deliveryWindowOf(head.deliveryDate);
   let shipping: { address: MailingAddress | undefined } | undefined;
   const shippingAddress = () => (shipping ??= { address: orderAddressesOf(head, orderId, config).shipping }).address;
   const deliveries = [...partialDeliveries.entries()].flatMap(([partialDelivery, members]) => {
     try {
-      return [deliveryOf(members, head, orderId, window, shippingAddress, config)];
+      return [deliveryOf(members, head, orderId, shippingAddress, config)];
     } catch (error) {
       warn(`order "${orderId}": left out partial delivery ${partialDelivery}: ${(error as Error)?.message ?? String(error)}`);
       return [];

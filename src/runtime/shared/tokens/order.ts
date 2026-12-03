@@ -13,10 +13,6 @@ const OrderDetailsSchema = z.object({
   financing: z
     .object({ amount: Money.optional(), rates: z.number().int().optional().meta({ description: 'Number of instalments.' }) })
     .optional(),
-  deliveryWindowPrecision: z.enum(['day', 'week', 'monthPart']).optional().meta({
-    description:
-      'How exactly MÖVE promises the expected delivery of every delivery: a day, an ISO week, or the beginning, middle or end of a month.',
-  }),
   deliveryBlocked: z.boolean().meta({ description: 'MÖVE holds the delivery back, so no appointment can be booked.' }),
   kitchenOrder: z
     .boolean()
@@ -43,7 +39,7 @@ const OrderDetailsSchema = z.object({
     .meta({ description: "MÖVE's own codes of the order, for a retailer's frontend that reads more than the canonical status." }),
 });
 
-/** What MÖVE knows of an order beyond the canonical components: money still to settle, how exact its dates are, and its codes. */
+/** What MÖVE knows of an order beyond the canonical components: money still to settle, where a pickup is collected, and its codes. */
 export const OrderAmetrasDetails = defineEntityComponentToken('ametrasDetails', {
   entityType: 'Order',
   schema: OrderDetailsSchema,
@@ -54,9 +50,13 @@ const OrderItemSchedulingSchema = z.object({
   pickUpSchedulable: z.boolean().meta({ description: 'The customer may book a pickup appointment for this position now.' }),
   deliveryDate: CalendarDate.optional().meta({ description: 'The delivery appointment already booked.' }),
   pickUpDate: CalendarDate.optional().meta({ description: 'The pickup appointment already booked.' }),
+  expectedDeliveryPrecision: z.enum(['day', 'week', 'monthPart']).optional().meta({
+    description:
+      "How exactly MÖVE promises the position's expected delivery: a day, an ISO week, or the beginning, middle or end of a month.",
+  }),
 });
 
-/** Whether and when a position of a MÖVE order can be delivered or picked up. */
+/** Whether a position of a MÖVE order can be delivered or picked up, what is booked, and how exact its expected date is. */
 export const OrderItemAmetrasScheduling = defineEntityComponentToken('ametrasScheduling', {
   entityType: 'OrderItem',
   schema: OrderItemSchedulingSchema,
