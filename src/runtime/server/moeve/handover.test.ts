@@ -949,7 +949,9 @@ describe('submitOrder: interrupted steps', () => {
 
     expect(error).toBeInstanceOf(AmetrasError);
     expect((error as Error).message).toMatch(/LA-1001.*setMeansOfPayment.*900123.*reconcile/);
-    expect((error as Error).message).toMatch(/if MÖVE holds it, set step to check; if it does not, remove inFlight/);
+    expect((error as Error).message).toMatch(
+      /if MÖVE holds it, set step to check, and remove inFlight and inFlightCouponIndex; if it does not, remove them only/
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -1015,6 +1017,26 @@ describe('submitOrder: interrupted steps', () => {
 
     expect(error).toBeInstanceOf(AmetrasError);
     expect((error as Error).message).toMatch(/LA-1001.*createSalesContractHeadExt01002.*may already exist in MÖVE.*reconcile/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the marker when MÖVE refuses the means of payment, whose answer cannot show whether it wrote', async () => {
+    mockMoeve({ setMeansOfPayment: refusal('setMeansOfPayment', 'setMeansOfPayment_out', 4711) });
+    const settings = settingsOf();
+    const { store, states } = memoryStore();
+
+    await expect(submitOrder(moeveClientOf(settings), orderOf(), store, settings)).rejects.toMatchObject({
+      operation: 'setMeansOfPayment',
+      hadOutput: undefined,
+    });
+    expect(states.get('LA-1001')).toMatchObject({ step: 'payment', inFlight: 'payment' });
+
+    vi.restoreAllMocks();
+    sent.length = 0;
+    const fetch = mockMoeve();
+    const error = await submitOrder(moeveClientOf(settings), orderOf(), store, settings).catch((caught: unknown) => caught);
+
+    expect((error as Error).message).toMatch(/LA-1001.*setMeansOfPayment.*900123.*reconcile/);
     expect(fetch).not.toHaveBeenCalled();
   });
 

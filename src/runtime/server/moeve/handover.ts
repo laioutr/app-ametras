@@ -648,8 +648,8 @@ const inFlightErrorOf = (state: HandoverState, order: ParsedHandoverOrder): Amet
       code: 0,
       message:
         `order ${order.externalOrderNumber} stopped while ${operation} was under way${on}. The record may already exist in MÖVE, ` +
-        `so reconcile by hand: if MÖVE holds it, ${RECORD_IN_STATE[state.inFlight!]}; if it does not, remove inFlight. ` +
-        'Removing inFlight while the record exists writes it a second time',
+        `so reconcile by hand: if MÖVE holds it, ${RECORD_IN_STATE[state.inFlight!]}, and remove inFlight and inFlightCouponIndex; ` +
+        'if it does not, remove them only. Removing them without recording what MÖVE holds writes the record a second time',
     },
   ]);
 };
@@ -691,14 +691,14 @@ export const submitOrder = async (
     await store.set(key, next);
   };
   const settle = (patch: Partial<HandoverState>) => save({ ...withoutMarker(state), ...patch });
-  /** Marks the step before its write and keeps the mark unless MÖVE refused without output. */
+  /** Marks the step before its write and keeps the mark unless MÖVE refused in an answer that could, and did not, carry output. */
   const write = async <T>(step: InFlightStep, call: () => Promise<T>, couponIndex?: number): Promise<T> => {
     await save({ ...state, inFlight: step, ...(couponIndex === undefined ? {} : { inFlightCouponIndex: couponIndex }) });
     try {
       return await call();
     } catch (error) {
-      // Only a refusal with nothing beside it shows MÖVE wrote nothing; output, no answer or the unexpected may hide a write.
-      if (error instanceof AmetrasError && !error.hadOutput) await settle({});
+      // A refusal shows MÖVE wrote nothing only when its response could carry output and carried none.
+      if (error instanceof AmetrasError && error.hadOutput === false) await settle({});
       throw error;
     }
   };

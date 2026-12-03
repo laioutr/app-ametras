@@ -28,10 +28,13 @@ export class AmetrasError extends Error {
   readonly operation: string;
   readonly code: number;
   readonly messages: AmetrasMessage[];
-  /** Whether the answer carried output beside its exceptions, a sign MÖVE may have written despite refusing. */
-  readonly hadOutput: boolean;
+  /**
+   * Whether the answer carried output beside its exceptions, a sign MÖVE may have written despite refusing. Undefined
+   * when the operation's response defines no output, so the answer cannot tell.
+   */
+  readonly hadOutput: boolean | undefined;
 
-  constructor(operation: string, code: number, messages: AmetrasMessage[], hadOutput = false) {
+  constructor(operation: string, code: number, messages: AmetrasMessage[], hadOutput?: boolean) {
     const text = messages.find((entry) => entry.code === code)?.message;
     super(`MÖVE refused ${operation} with code ${code}${text ? `: ${text}` : ''}`);
     this.name = 'AmetrasError';

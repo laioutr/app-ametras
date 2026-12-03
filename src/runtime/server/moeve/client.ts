@@ -53,14 +53,15 @@ const outputTypes: Record<string, string | undefined> = { ...moeveOutputTypes, .
 
 const isLastPage = (loopId: string | undefined) => !loopId?.trim() || loopId.trim() === '*LAST';
 
-const settle = (op: string, raw: MoeveRawResult): { output: unknown[]; loopId?: string } => {
+const settle = (op: string, definition: OperationDefinition, raw: MoeveRawResult): { output: unknown[]; loopId?: string } => {
   if (raw.exceptions.length) {
     const failing = raw.exceptions.filter((entry) => !NO_DATA_CODES.has(entry.code));
     if (!failing.length) return { output: [] };
     if (failing.some((entry) => entry.code === MOEVE_TIMEOUT_CODE)) {
       throw new AmetrasTransportError(op, `MÖVE timed out processing ${op} (code ${MOEVE_TIMEOUT_CODE})`);
     }
-    throw new AmetrasError(op, failing[0]!.code, raw.exceptions, raw.output.length > 0);
+    const canCarryOutput = 'scalar' in definition || definition.output !== undefined;
+    throw new AmetrasError(op, failing[0]!.code, raw.exceptions, canCarryOutput ? raw.output.length > 0 : undefined);
   }
   return raw.loopId === undefined ? { output: raw.output } : { output: raw.output, loopId: raw.loopId };
 };
@@ -118,7 +119,7 @@ export const createMoeveClient = (config: MoeveClientConfig): MoeveClient => {
     const definition = operationTable[op];
     if (!definition) throw new Error(`"${op}" is not a MÖVE operation this client knows.`);
     const raw = config.transport === 'fixtures' ? answerFromFixture(op) : await send(op, definition, input, opts);
-    return settle(op, raw) as MoeveResult<Op>;
+    return settle(op, definition, raw) as MoeveResult<Op>;
   };
 
   let session: Promise<string> | undefined;

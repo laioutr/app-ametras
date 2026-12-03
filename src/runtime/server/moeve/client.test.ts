@@ -418,6 +418,18 @@ describe('createMoeveClient: exceptions', () => {
     expect(error).toMatchObject({ code: 7002, hadOutput });
   });
 
+  it('leaves open whether a refusal carried output when the operation defines none', async () => {
+    mockMoeve({
+      createCoupon: envelope('createCoupon', 'createCoupon_out', '<exception><code>7002</code><message>Warnung</message></exception>'),
+    });
+    const error = await createMoeveClient(config)
+      .call('createCoupon', { couponNumber: 880100, effectiveDate: 20291231, numberOfCustomer: 4711 })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(AmetrasError);
+    expect((error as AmetrasError).hadOutput).toBeUndefined();
+  });
+
   it('treats the MÖVE timeout code as a transport failure', async () => {
     mockMoeve({ fetchItem: envelope('fetchItem', 'fetchItem_out', '<exception><code>9999</code></exception>') });
 
