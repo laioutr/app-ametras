@@ -1,3 +1,4 @@
+import { parseVariantId } from './variant-id';
 import { LocationAddress, WELL_KNOWN_ORDER_STATUSES } from '@laioutr-core/canonical-types';
 import { WELL_KNOWN_DELIVERY_STATUSES } from '@laioutr-core/canonical-types/entity/order';
 import { OpeningHours } from '@laioutr-core/core-types/common';
@@ -7,8 +8,10 @@ import type {
   AmetrasCodeMappings,
   AmetrasCustomerCardOptions,
   AmetrasDayTime,
+  AmetrasDispatch,
   AmetrasFeature,
   AmetrasNewsletterOptions,
+  AmetrasPaymentReference,
   AmetrasSchedulingOptions,
   AmetrasStore,
   OutstandingSign,
@@ -23,7 +26,10 @@ import {
   CUSTOMER_CARD_OPERATIONS,
   DEFAULT_MAX_DATE_REQUESTS,
   DEFAULT_ORDER_BLOCK_CODES,
+  DEFAULT_PICKUP_DISPATCH,
+  DEFAULT_SHIPPING_PRICE_CODE,
   DEFAULT_SKIP_ASSET_CODES,
+  DEFAULT_TYPE_OF_INFORMATION,
   MAX_NEWSLETTER_CHANNELS,
   OUTSTANDING_SIGNS,
   parseGatewayHeaders,
@@ -31,7 +37,7 @@ import {
   STORE_KINDS,
 } from '../../shared/config';
 import { WELL_KNOWN_COUPON_STATUSES } from '../../shared/tokens/coupon';
-import { createMoeveClient } from '../moeve';
+import { createMoeveClient, isInputField, isMoeveOperation } from '../moeve';
 
 /** The app's settings as the server reads them: validated, with secrets parsed, and frozen so no request can change them for the next. */
 export interface AmetrasConfig {
@@ -55,6 +61,13 @@ export interface AmetrasConfig {
   readonly appointments: Readonly<Pick<Required<AmetrasAppointmentOptions>, 'maxDateRequests'> & AmetrasAppointmentOptions>;
   readonly addressLookup: Readonly<AmetrasAddressLookupOptions>;
   readonly newsletter: DeepReadonly<Required<AmetrasNewsletterOptions>>;
+  readonly shippingCostArticles?: Readonly<Record<string, string>>;
+  readonly shippingPriceCode: string;
+  readonly priceCodeByShippingMethod?: Readonly<Record<string, string>>;
+  readonly discountArticle?: string;
+  readonly paymentReferences?: Readonly<Record<string, Readonly<AmetrasPaymentReference>>>;
+  readonly pickupDispatch: Readonly<AmetrasDispatch>;
+  readonly typeOfInformation: string;
   readonly transport: 'live' | 'fixtures';
   readonly timeoutMs: number;
 }
@@ -104,7 +117,7 @@ const readStores = (value: unknown): AmetrasStore[] | undefined => {
   return value.map((entry: unknown, index) => {
     const at = `stores[${index}]`;
     if (!isRecord(entry)) throw configError(`the option "${at}" must be an object.`);
-    const { key, name: storeName, kind, storehouseLocationCode, safetyStock, address, openingHours } = entry;
+    const { key, name: storeName, kind, storehouseLocationCode, safetyStock, dispatchCode, dispatchNumber, address, openingHours } = entry;
     // StockLevel and StockLocation ids carry the key, so it must be unique and survive a round trip through text.
     if (!isWholeCount(key)) throw configError(`the option "${at}.key" must be the MÖVE store key, a non-negative integer.`);
     if (keys.has(key)) throw configError(`the option "${at}.key" repeats the store key ${key}.`);
@@ -118,6 +131,12 @@ const readStores = (value: unknown): AmetrasStore[] | undefined => {
     }
     if (safetyStock !== undefined && !isWholeCount(safetyStock)) {
       throw configError(`the option "${at}.safetyStock" must be a whole number of units, 0 or more.`);
+    }
+    if (dispatchCode !== undefined && !isText(dispatchCode)) {
+      throw configError(`the option "${at}.dispatchCode" must be MÖVE's place-of-dispatch code, such as "H".`);
+    }
+    if (dispatchNumber !== undefined && !isWholeCount(dispatchNumber)) {
+      throw configError(`the option "${at}.dispatchNumber" must be MÖVE's place-of-dispatch number, a whole number.`);
     }
     if (address !== undefined && !LocationAddress.safeParse(address).success) {
       throw configError(
@@ -136,6 +155,8 @@ const readStores = (value: unknown): AmetrasStore[] | undefined => {
       ...(storehouseLocationCode === undefined ? {} : { storehouseLocationCode: storehouseLocationCode.trim() }),
       ...(safetyStock === undefined ? {} : { safetyStock }),
       ...(entry.dispatchKeys === undefined ? {} : { dispatchKeys: readDispatchKeys(entry.dispatchKeys, at, dispatchKeys) }),
+      ...(dispatchCode === undefined ? {} : { dispatchCode: dispatchCode.trim() }),
+      ...(dispatchNumber === undefined ? {} : { dispatchNumber }),
       ...(address === undefined ? {} : { address: address as StoreAddress }),
       ...(openingHours === undefined ? {} : { openingHours: openingHours as OpeningHours }),
     };
@@ -312,6 +333,81 @@ const readHandlingDays = (value: unknown): Record<string, number> | undefined =>
   return { ...(value as Record<string, number>) };
 };
 
+// The handover checks these fields against the order, so a name MÖVE's input does not have would never be checked.
+const readMandatoryFields = (value: unknown): Record<string, string[]> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value))
+    throw configError('the option "mandatoryFields" must be an object of MÖVE operation to a list of its input fields.');
+  for (const [operation, fields] of Object.entries(value)) {
+    const at = `mandatoryFields.${operation}`;
+    if (!isMoeveOperation(operation))
+      throw configError(`the option "${at}" names no MÖVE operation; operation names start lower-case, such as "createCustomer".`);
+    if (!isTextList(fields)) throw configError(`the option "${at}" must be a list of the operation's input fields.`);
+    const unknown = fields.filter((field) => !isInputField(operation, field));
+    if (unknown.length) {
+      throw configError(
+        `the option "${at}" lists ${unknown.join(', ')}, which ${operation} does not take; nested fields are joined by a dot.`
+      );
+    }
+  }
+  return value as Record<string, string[]>;
+};
+
+const readTextMap = (
+  value: unknown,
+  option: string,
+  shape: { key: string; value: string },
+  check: (text: string) => boolean = isText
+): Record<string, string> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw configError(`the option "${option}" must be an object of ${shape.key} to ${shape.value}.`);
+  for (const [key, mapped] of Object.entries(value)) {
+    if (typeof mapped !== 'string' || !check(mapped.trim())) throw configError(`the option "${option}.${key}" must be ${shape.value}.`);
+  }
+  return Object.fromEntries(Object.entries(value as Record<string, string>).map(([key, mapped]) => [key, mapped.trim()]));
+};
+
+const isArticleId = (text: string) => parseVariantId(text) !== undefined;
+
+const readArticle = (value: unknown): string => {
+  if (typeof value !== 'string' || !isArticleId(value.trim())) {
+    throw configError('the option "discountArticle" must be a MÖVE article id, such as "9999999-95".');
+  }
+  return value.trim();
+};
+
+const readText = (value: unknown, option: string, fallback: string, example: string): string => {
+  if (value === undefined || value === null) return fallback;
+  if (!isText(value)) throw configError(`the option "${option}" must be ${example}.`);
+  return value.trim();
+};
+
+const readPaymentReferences = (value: unknown): Record<string, AmetrasPaymentReference> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value))
+    throw configError('the option "paymentReferences" must be an object of means of payment to {"prefix", "lastChars"}.');
+  for (const [payment, rule] of Object.entries(value)) {
+    const valid =
+      isRecord(rule) &&
+      (rule.prefix === undefined || typeof rule.prefix === 'string') &&
+      (rule.lastChars === undefined || (isWholeCount(rule.lastChars) && rule.lastChars > 0));
+    if (!valid) {
+      throw configError(
+        `the option "paymentReferences.${payment}" must be {"prefix": "…", "lastChars": …}, with lastChars a whole number of characters, 1 or more.`
+      );
+    }
+  }
+  return value as Record<string, AmetrasPaymentReference>;
+};
+
+const readPickupDispatch = (value: unknown): AmetrasDispatch => {
+  if (value === undefined || value === null) return { ...DEFAULT_PICKUP_DISPATCH };
+  if (!isRecord(value) || !isText(value.code) || !isWholeCount(value.number)) {
+    throw configError('the option "pickupDispatch" must be MÖVE\'s place of dispatch for pickups, such as {"code": "L", "number": 1}.');
+  }
+  return { code: value.code.trim(), number: value.number };
+};
+
 const read = (raw: unknown): AmetrasConfig => {
   if (!raw || typeof raw !== 'object') throw configError('the runtime config "ametras" is missing; is the module installed?');
   const options = raw as Record<string, unknown>;
@@ -349,7 +445,7 @@ const read = (raw: unknown): AmetrasConfig => {
     amountsWithDecimalPoint: options.amountsWithDecimalPoint === true,
     gatewayHeaders,
     features: readFeatures(copyOf(options.features)),
-    mandatoryFields: copyOf(options.mandatoryFields),
+    mandatoryFields: readMandatoryFields(copyOf(options.mandatoryFields)),
     codeMappings: readCodeMappings(copyOf(options.codeMappings)),
     stores: readStores(copyOf(options.stores)),
     orderBlockCodes: readOrderBlockCodes(copyOf(options.orderBlockCodes)),
@@ -360,6 +456,34 @@ const read = (raw: unknown): AmetrasConfig => {
     appointments: readAppointments(copyOf(options.appointments)),
     addressLookup: readAddressLookup(copyOf(options.addressLookup)),
     newsletter: readNewsletter(copyOf(options.newsletter)),
+    shippingCostArticles: readTextMap(
+      copyOf(options.shippingCostArticles),
+      'shippingCostArticles',
+      { key: 'shipping method', value: 'a MÖVE article id, such as "9999999-90"' },
+      isArticleId
+    ),
+    shippingPriceCode: readText(
+      options.shippingPriceCode,
+      'shippingPriceCode',
+      DEFAULT_SHIPPING_PRICE_CODE,
+      'a MÖVE price code, such as "1"'
+    ),
+    priceCodeByShippingMethod: readTextMap(copyOf(options.priceCodeByShippingMethod), 'priceCodeByShippingMethod', {
+      key: 'shipping method',
+      value: 'a MÖVE price code, such as "3"',
+    }),
+    discountArticle:
+      options.discountArticle === undefined || options.discountArticle === null || options.discountArticle === '' ?
+        undefined
+      : readArticle(options.discountArticle),
+    paymentReferences: readPaymentReferences(copyOf(options.paymentReferences)),
+    pickupDispatch: readPickupDispatch(copyOf(options.pickupDispatch)),
+    typeOfInformation: readText(
+      options.typeOfInformation,
+      'typeOfInformation',
+      DEFAULT_TYPE_OF_INFORMATION,
+      'the type of information MÖVE records on a sales contract, such as "1"'
+    ),
     transport,
     timeoutMs,
   });

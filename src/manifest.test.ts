@@ -24,6 +24,13 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   appointments: true,
   addressLookup: true,
   newsletter: true,
+  shippingCostArticles: true,
+  shippingPriceCode: true,
+  priceCodeByShippingMethod: true,
+  discountArticle: true,
+  paymentReferences: true,
+  pickupDispatch: true,
+  typeOfInformation: true,
   transport: true,
   timeoutMs: true,
 };
@@ -63,6 +70,13 @@ describe('laioutr.manifest.json', () => {
         'appointments',
         'addressLookup',
         'newsletter',
+        'shippingCostArticles',
+        'shippingPriceCode',
+        'priceCodeByShippingMethod',
+        'discountArticle',
+        'paymentReferences',
+        'pickupDispatch',
+        'typeOfInformation',
       ])
     );
   });
@@ -74,6 +88,9 @@ describe('laioutr.manifest.json', () => {
     ['appointments', ['maxDateRequests', 'defaultDayTimeCode']],
     ['addressLookup', ['defaultCountry']],
     ['newsletter', ['flag', 'channels']],
+    ['stores', ['dispatchCode', 'dispatchNumber']],
+    ['paymentReferences', ['prefix', 'lastChars']],
+    ['pickupDispatch', ['code', 'number']],
   ])('describes every key of %s, in words and in its example', (name, keys) => {
     const description = (fields.find((each) => each.name === name) as { description?: string } | undefined)?.description ?? '';
     const example = description.slice(description.indexOf('Example: '));
@@ -96,6 +113,11 @@ describe('laioutr.manifest.json', () => {
     };
     expect(field).toMatchObject({ type: 'select', default: 'negative' });
     expect(field.options?.map((option) => option.value)).toEqual(['negative', 'positive']);
+  });
+
+  it('names mandatory fields by operation and input field, as the handover checks them', () => {
+    const description = (fields.find((each) => each.name === 'mandatoryFields') as { description?: string } | undefined)?.description ?? '';
+    expect(description).toContain('"createCustomer": ["customer.dateOfBirth"]');
   });
 
   it('keeps the gateway headers, and only them, secret', () => {

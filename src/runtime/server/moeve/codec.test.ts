@@ -10,6 +10,7 @@ import {
   moneyFromMoeve,
   moneyToMoeve,
   quantityFromMoeve,
+  quantityToMoeve,
   timeFromMoeve,
   toMoeveText,
 } from './codec';
@@ -114,6 +115,29 @@ describe('quantityFromMoeve', () => {
     expect(quantityFromMoeve(undefined, 2, integer)).toBeUndefined();
     expect(quantityFromMoeve('', 2, integer)).toBeUndefined();
     expect(() => quantityFromMoeve('x', 2, integer)).toThrow(AmetrasValidationError);
+  });
+});
+
+describe('quantityToMoeve', () => {
+  it('writes implied decimals with the flag off and a decimal point with it on', () => {
+    expect(quantityToMoeve(1, 2, integer)).toBe('100');
+    expect(quantityToMoeve(12, 2, integer)).toBe('1200');
+    expect(quantityToMoeve(7, 0, integer)).toBe('7');
+    expect(quantityToMoeve(1, 2, decimal)).toBe('1.00');
+    expect(quantityToMoeve(12, 0, decimal)).toBe('12');
+  });
+
+  it('inverts quantityFromMoeve', () => {
+    for (const opts of [integer, decimal]) {
+      expect(quantityFromMoeve(quantityToMoeve(3, 2, opts), 2, opts)).toBe(3);
+    }
+  });
+
+  it('rejects anything but a positive whole quantity', () => {
+    expect(() => quantityToMoeve(0, 2, integer)).toThrow(AmetrasValidationError);
+    expect(() => quantityToMoeve(1.5, 2, integer)).toThrow(AmetrasValidationError);
+    expect(() => quantityToMoeve(-1, 2, integer)).toThrow(AmetrasValidationError);
+    expect(() => quantityToMoeve(1, -1, integer)).toThrow(AmetrasValidationError);
   });
 });
 

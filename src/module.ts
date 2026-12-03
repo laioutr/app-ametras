@@ -7,8 +7,10 @@ import type {
   AmetrasAppointmentOptions,
   AmetrasCodeMappings,
   AmetrasCustomerCardOptions,
+  AmetrasDispatch,
   AmetrasFeature,
   AmetrasNewsletterOptions,
+  AmetrasPaymentReference,
   AmetrasSchedulingOptions,
   AmetrasStore,
   OutstandingSign,
@@ -37,7 +39,7 @@ export interface ModuleOptions {
   gatewayHeaders?: Record<string, string>;
   /** Switches a MÖVE feature on or off for this retailer. */
   features?: Partial<Record<AmetrasFeature, boolean>>;
-  /** Fields a MÖVE operation insists on, per operation name. */
+  /** Input fields of a MÖVE operation the order handover must fill, per operation name; nested fields are joined by a dot. */
   mandatoryFields?: Record<string, string[]>;
   /** Maps Laioutr-side identifiers to the codes this retailer's MÖVE uses. */
   codeMappings?: AmetrasCodeMappings;
@@ -59,6 +61,20 @@ export interface ModuleOptions {
   addressLookup?: AmetrasAddressLookupOptions;
   /** The value MÖVE's newsletter flag is set to, and the channels a subscription sets. */
   newsletter?: AmetrasNewsletterOptions;
+  /** Shipping method to the MÖVE article id (`NNNNNNN-NN`) the handover books shipping costs above 0 as. */
+  shippingCostArticles?: Record<string, string>;
+  /** The MÖVE price code of the shipping-cost position. Defaults to `1`. */
+  shippingPriceCode?: string;
+  /** Shipping method to the MÖVE price code of the order's positions, in place of `codeMappings.position.priceCode`. */
+  priceCodeByShippingMethod?: Record<string, string>;
+  /** The MÖVE article id promotion and credit lines are booked as; without it the handover refuses such lines. */
+  discountArticle?: string;
+  /** Per means of payment, how the payment provider's transaction reference is written into MÖVE. */
+  paymentReferences?: Record<string, AmetrasPaymentReference>;
+  /** The place of dispatch of a pickup when its store names none. Defaults to `L` and 1. */
+  pickupDispatch?: AmetrasDispatch;
+  /** The type of information MÖVE records on a handed-over sales contract. Defaults to `1`. */
+  typeOfInformation?: string;
   /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
   transport: 'live' | 'fixtures';
   /** Milliseconds before a MÖVE call is given up. */

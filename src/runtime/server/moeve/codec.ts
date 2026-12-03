@@ -77,6 +77,18 @@ export const quantityFromMoeve = (raw: string | undefined, decimals: number, opt
   return parseInteger('quantity', sign + whole + (fraction ?? '').padEnd(decimals, '0')) / 10 ** decimals;
 };
 
+/** A whole number of pieces, in the same two notations `quantityFromMoeve` reads. */
+export const quantityToMoeve = (quantity: number, decimals: number, opts: CodecOptions): string => {
+  if (!Number.isInteger(decimals) || decimals < 0) {
+    throw new AmetrasValidationError('quantity', `decimals ${decimals} is not a non-negative integer`);
+  }
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    throw new AmetrasValidationError('quantity', `quantity ${quantity} is not a positive whole number`);
+  }
+  if (!opts.amountsWithDecimalPoint) return `${quantity}${'0'.repeat(decimals)}`;
+  return decimals === 0 ? String(quantity) : `${quantity}.${'0'.repeat(decimals)}`;
+};
+
 const pad = (value: number, length: number) => String(value).padStart(length, '0');
 
 const isRealDate = (year: number, month: number, day: number): boolean => {

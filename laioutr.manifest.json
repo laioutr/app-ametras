@@ -86,7 +86,7 @@
             "name": "mandatoryFields",
             "type": "json",
             "label": "Mandatory fields",
-            "description": "Fields a MÖVE operation insists on, as an object of operation name to a list of field names. Example: {\"CreateCustomer\": [\"Salutation\"]}."
+            "description": "Input fields of a MÖVE operation the order handover must fill, as an object of operation name to a list of the operation's input field names; a field inside a structure is joined to it by a dot. An order that leaves one empty is refused before anything is written to MÖVE. Example: {\"createCustomer\": [\"customer.dateOfBirth\"], \"createSalesContractHeadExt01002\": [\"privatePhone\"]}."
           },
           {
             "name": "codeMappings",
@@ -98,7 +98,7 @@
             "name": "stores",
             "type": "json",
             "label": "Stores",
-            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\", \"dispatchKeys\", \"address\", \"openingHours\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. dispatchKeys lists the delivery code plus place-of-dispatch number of the pickups handed out at the store, such as H501, so an order shows where it is collected, with the store's address ({\"address1\", \"city\", \"postalCode\", \"countryCode\"}) and openingHours ({\"timeZone\", \"schedule\"} by ISO weekday, 1 for Monday). Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1, \"dispatchKeys\": [\"H501\"], \"address\": {\"address1\": \"Lagerstraße 1\", \"city\": \"Beispielstadt\", \"postalCode\": \"12345\", \"countryCode\": \"DE\"}, \"openingHours\": {\"timeZone\": \"Europe/Berlin\", \"schedule\": {\"1\": [{\"start\": \"10:00\", \"end\": \"19:00\"}]}}}]."
+            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\", \"dispatchKeys\", \"dispatchCode\", \"dispatchNumber\", \"address\", \"openingHours\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. dispatchKeys lists the delivery code plus place-of-dispatch number of the pickups handed out at the store, such as H501, so an order shows where it is collected, with the store's address ({\"address1\", \"city\", \"postalCode\", \"countryCode\"}) and openingHours ({\"timeZone\", \"schedule\"} by ISO weekday, 1 for Monday). dispatchCode and dispatchNumber are the place of dispatch an order collected at the store is handed over to MÖVE with, in place of pickupDispatch. Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1, \"dispatchKeys\": [\"H501\"], \"dispatchCode\": \"H\", \"dispatchNumber\": 501, \"address\": {\"address1\": \"Lagerstraße 1\", \"city\": \"Beispielstadt\", \"postalCode\": \"12345\", \"countryCode\": \"DE\"}, \"openingHours\": {\"timeZone\": \"Europe/Berlin\", \"schedule\": {\"1\": [{\"start\": \"10:00\", \"end\": \"19:00\"}]}}}]."
           },
           {
             "name": "orderBlockCodes",
@@ -158,6 +158,50 @@
             "type": "json",
             "label": "Newsletter",
             "description": "How a newsletter subscription is written to MÖVE, as an object; it applies once features sets newsletter to true. flag is the value MÖVE's newsletter flag is set to, J by default. channels lists up to ten MÖVE channel codes of one or two characters, written in order into the ten channels MÖVE keeps beside the flag; without channels the app sends none and MÖVE applies its own rule. MÖVE only flags a customer it already knows by the email address. Example: {\"flag\": \"J\", \"channels\": [\"EM\"]}."
+          },
+          {
+            "name": "shippingCostArticles",
+            "type": "json",
+            "label": "Shipping-cost articles",
+            "description": "The MÖVE article each shipping method's costs are booked as, as an object of shipping method to MÖVE article id (item number and version, NNNNNNN-NN). The order handover adds this article as the last position whenever an order's shipping costs are above 0, and refuses an order whose shipping method has no article. Example: {\"freight\": \"9999999-90\"}."
+          },
+          {
+            "name": "shippingPriceCode",
+            "type": "text",
+            "label": "Shipping price code",
+            "description": "The MÖVE price code the shipping-cost position is booked with.",
+            "default": "1"
+          },
+          {
+            "name": "priceCodeByShippingMethod",
+            "type": "json",
+            "label": "Price code per shipping method",
+            "description": "The MÖVE price code an order's positions are booked with, per shipping method, in place of codeMappings.position.priceCode. Example: {\"freight\": \"3\", \"pickup\": \"5\"}."
+          },
+          {
+            "name": "discountArticle",
+            "type": "text",
+            "label": "Discount article",
+            "description": "The MÖVE article id (NNNNNNN-NN) promotion and credit lines are booked as, with their negative amount. Without it the order handover refuses an order with such a line."
+          },
+          {
+            "name": "paymentReferences",
+            "type": "json",
+            "label": "Payment references",
+            "description": "How the payment provider's transaction reference is written into MÖVE's additional payment information, per means of payment, as an object of means of payment (a key of codeMappings.meansOfPayment) to {\"prefix\", \"lastChars\"}. lastChars keeps only the reference's last characters, and prefix is put before what is kept. A means of payment not listed sends its reference as it is. Example: {\"paypal\": {\"prefix\": \"RefNr \"}, \"klarna\": {\"lastChars\": 25}}."
+          },
+          {
+            "name": "pickupDispatch",
+            "type": "json",
+            "label": "Pickup place of dispatch",
+            "description": "The MÖVE place of dispatch an order collected by the customer is handed over with, as {\"code\", \"number\"}, unless its store sets dispatchCode and dispatchNumber. Defaults to code L and number 1. Example: {\"code\": \"L\", \"number\": 1}."
+          },
+          {
+            "name": "typeOfInformation",
+            "type": "text",
+            "label": "Type of information",
+            "description": "The type of information MÖVE records on a sales contract the storefront hands over.",
+            "default": "1"
           }
         ]
       }

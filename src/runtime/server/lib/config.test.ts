@@ -178,6 +178,55 @@ describe('ametrasConfig', () => {
       { ...live(), newsletter: { channels: Array.from({ length: 11 }, (_, index) => String(index)) } },
       /"newsletter\.channels"/,
     ],
+    ['mandatory fields that are not an object', { ...live(), mandatoryFields: ['street'] }, /"mandatoryFields"/],
+    [
+      'mandatory fields of an unknown operation',
+      { ...live(), mandatoryFields: { CreateCustomer: ['customer'] } },
+      /"mandatoryFields\.CreateCustomer"/,
+    ],
+    [
+      'a mandatory field the operation does not have',
+      { ...live(), mandatoryFields: { createCustomer: ['Salutation'] } },
+      /"mandatoryFields\.createCustomer".*Salutation/,
+    ],
+    [
+      'mandatory fields that are not a list',
+      { ...live(), mandatoryFields: { createCustomer: 'storeKey' } },
+      /"mandatoryFields\.createCustomer"/,
+    ],
+    ['shipping-cost articles that are not an object', { ...live(), shippingCostArticles: ['9999999-90'] }, /"shippingCostArticles"/],
+    [
+      'a shipping-cost article that is not a MÖVE article id',
+      { ...live(), shippingCostArticles: { freight: '999999-9' } },
+      /"shippingCostArticles\.freight"/,
+    ],
+    ['an empty shipping price code', { ...live(), shippingPriceCode: ' ' }, /"shippingPriceCode"/],
+    [
+      'a price code per shipping method that is not text',
+      { ...live(), priceCodeByShippingMethod: { freight: 3 } },
+      /"priceCodeByShippingMethod\.freight"/,
+    ],
+    ['a discount article that is not a MÖVE article id', { ...live(), discountArticle: '9999999' }, /"discountArticle"/],
+    ['payment references that are not an object', { ...live(), paymentReferences: 'RefNr' }, /"paymentReferences"/],
+    [
+      'a payment reference prefix that is not text',
+      { ...live(), paymentReferences: { paypal: { prefix: 1 } } },
+      /"paymentReferences\.paypal"/,
+    ],
+    [
+      'a payment reference cut that is not a positive whole number',
+      { ...live(), paymentReferences: { klarna: { lastChars: 0 } } },
+      /"paymentReferences\.klarna"/,
+    ],
+    ['a pickup dispatch without a number', { ...live(), pickupDispatch: { code: 'L' } }, /"pickupDispatch"/],
+    ['a pickup dispatch with an empty code', { ...live(), pickupDispatch: { code: '', number: 1 } }, /"pickupDispatch"/],
+    ['an empty type of information', { ...live(), typeOfInformation: '' }, /"typeOfInformation"/],
+    ['an empty store dispatch code', { ...live(), stores: [{ ...store(), dispatchCode: ' ' }] }, /"stores\[0\]\.dispatchCode"/],
+    [
+      'a store dispatch number that is not whole',
+      { ...live(), stores: [{ ...store(), dispatchNumber: 1.5 }] },
+      /"stores\[0\]\.dispatchNumber"/,
+    ],
   ])('fails with the app name on %s', (_case, raw, field) => {
     expect(() => ametrasConfig(raw)).toThrow('@laioutr-app/ametras');
     expect(() => ametrasConfig(raw)).toThrow(field);
@@ -374,5 +423,42 @@ describe('address lookup and newsletter settings', () => {
     });
     expect(config.addressLookup).toEqual({ defaultCountry: 'AT' });
     expect(config.newsletter).toEqual({ flag: 'Y', channels: ['EM', 'P'] });
+  });
+});
+
+describe('order handover settings', () => {
+  it('books shipping costs at price code 1, picks up at L/1 and informs with type 1, by default', () => {
+    const config = ametrasConfig(live());
+    expect(config.shippingPriceCode).toBe('1');
+    expect(config.pickupDispatch).toEqual({ code: 'L', number: 1 });
+    expect(config.typeOfInformation).toBe('1');
+    expect(config.shippingCostArticles).toBeUndefined();
+    expect(config.discountArticle).toBeUndefined();
+  });
+
+  it("reads the retailer's articles, price codes, payment references, dispatch and mandatory fields", () => {
+    const config = ametrasConfig({
+      ...live(),
+      shippingCostArticles: { freight: '9999999-90' },
+      shippingPriceCode: ' 2 ',
+      priceCodeByShippingMethod: { freight: '3' },
+      discountArticle: '9999999-95',
+      paymentReferences: { paypal: { prefix: 'RefNr ' }, klarna: { lastChars: 25 } },
+      pickupDispatch: { code: ' H ', number: 7 },
+      typeOfInformation: '2',
+      mandatoryFields: { createCustomer: ['customer.dateOfBirth'], createSalesContractHeadExt01002: ['privatePhone'] },
+      stores: [{ ...store(), dispatchCode: 'H', dispatchNumber: 501 }],
+    });
+    expect(config).toMatchObject({
+      shippingCostArticles: { freight: '9999999-90' },
+      shippingPriceCode: '2',
+      priceCodeByShippingMethod: { freight: '3' },
+      discountArticle: '9999999-95',
+      paymentReferences: { paypal: { prefix: 'RefNr ' }, klarna: { lastChars: 25 } },
+      pickupDispatch: { code: 'H', number: 7 },
+      typeOfInformation: '2',
+      mandatoryFields: { createCustomer: ['customer.dateOfBirth'], createSalesContractHeadExt01002: ['privatePhone'] },
+    });
+    expect(config.stores?.[0]).toMatchObject({ dispatchCode: 'H', dispatchNumber: 501 });
   });
 });

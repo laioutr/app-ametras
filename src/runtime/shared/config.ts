@@ -95,9 +95,33 @@ export interface AmetrasStore {
   safetyStock?: number;
   /** Delivery code plus place-of-dispatch number of the pickups handed out here, such as `H501`. */
   dispatchKeys?: string[];
+  /** The place-of-dispatch code a handed-over order collected here is booked with, in place of `pickupDispatch.code`. */
+  dispatchCode?: string;
+  /** The place-of-dispatch number a handed-over order collected here is booked with, in place of `pickupDispatch.number`. */
+  dispatchNumber?: number;
   address?: StoreAddress;
   openingHours?: OpeningHours;
 }
+
+/** How a payment provider's transaction reference is written into MÖVE's additional payment information. */
+export interface AmetrasPaymentReference {
+  /** Text put before the reference, such as `RefNr `. */
+  prefix?: string;
+  /** Keeps only the reference's last characters, before the prefix is added. */
+  lastChars?: number;
+}
+
+/** MÖVE's place of dispatch: a code, such as `L`, and a number. */
+export interface AmetrasDispatch {
+  code: string;
+  number: number;
+}
+
+export const DEFAULT_PICKUP_DISPATCH: Readonly<AmetrasDispatch> = { code: 'L', number: 1 };
+
+export const DEFAULT_SHIPPING_PRICE_CODE = '1';
+
+export const DEFAULT_TYPE_OF_INFORMATION = '1';
 
 export const OUTSTANDING_SIGNS = ['negative', 'positive'] as const;
 export type OutstandingSign = (typeof OUTSTANDING_SIGNS)[number];
