@@ -92,7 +92,7 @@
             "name": "codeMappings",
             "type": "json",
             "label": "Code mappings",
-            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Four maps run the other way, from MÖVE code to value: orderStatus to an order status (open, confirmed, on-hold, shipped, completed, cancelled), orderDeliveryStatus from an order status code and positionStatus from a position status code to a delivery status (pending, on-hold, delayed, ready-for-pickup, partially-shipped, shipped, delivered, partially-returned, returned, cancelled), each in place of the documented meaning, and statusLabels to the label an order shows for its status; without a label none is shown. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}, \"orderStatus\": {\"8\": \"completed\"}, \"orderDeliveryStatus\": {\"4\": \"on-hold\"}, \"positionStatus\": {\"7\": \"pending\"}, \"statusLabels\": {\"4\": \"Goods received\"}}."
+            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Four maps run the other way, from MÖVE code to value: orderStatus to an order status (open, confirmed, on-hold, shipped, completed, cancelled), orderDeliveryStatus from an order status code and positionStatus from a position status code to a delivery status (pending, on-hold, delayed, ready-for-pickup, partially-shipped, shipped, delivered, partially-returned, returned, cancelled), each in place of the documented meaning, and statusLabels to the label an order shows for its status; without a label none is shown. dayTime maps a MÖVE day-time code to the day part (all-day, morning, afternoon, evening) and the label a delivery date shows: {\"V\": {\"dayPart\": \"morning\", \"label\": \"Morning\"}}; an unmapped code is shown as it is. couponType maps a MÖVE coupon type to a coupon kind (gift-card, reward, store-credit), and couponStatus a coupon's MÖVE asset code to its status (active, not-yet-active, redeemed, expired, disabled); an unmapped type reads as gift-card, an unmapped asset code as unknown. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}, \"orderStatus\": {\"8\": \"completed\"}, \"orderDeliveryStatus\": {\"4\": \"on-hold\"}, \"positionStatus\": {\"7\": \"pending\"}, \"statusLabels\": {\"4\": \"Goods received\"}, \"dayTime\": {\"V\": {\"dayPart\": \"morning\", \"label\": \"Morning\"}, \"N\": {\"dayPart\": \"afternoon\", \"label\": \"Afternoon\"}}, \"couponType\": {\"B\": \"reward\"}, \"couponStatus\": {\"I\": \"disabled\"}}."
           },
           {
             "name": "stores",
@@ -134,6 +134,18 @@
             "type": "json",
             "label": "Appointment scheduling",
             "description": "Which positions must be ready before the customer may book a delivery or pickup appointment, as an object. scope is partialDelivery (every counted position of the same partial delivery, the default) or order (of the whole order). Positions of a store in kitchenStoreKeys are never scheduled by the customer. Positions of a supplier in skipSupplierNumbers or with an asset code in skipAssetCodes (default [\"T\"]) do not count. While excludeDeliveryBlocked is true (the default), MÖVE's delivery block J holds back every appointment of the order; while excludeBooked is true (the default), a position whose delivery or pickup date is already booked cannot be booked again. Example: {\"scope\": \"order\", \"kitchenStoreKeys\": [503], \"skipSupplierNumbers\": [9999], \"skipAssetCodes\": [\"T\"], \"excludeDeliveryBlocked\": true, \"excludeBooked\": false}."
+          },
+          {
+            "name": "customerCard",
+            "type": "json",
+            "label": "Customer card",
+            "description": "How a customer card is issued, as an object. createOperation is the MÖVE operation that issues it: createCustomerCard (the default) or createCustomerCard002, which some installations have instead and which returns the new card number. medium is D for a digital card (the default) or P for a plastic one; origin is the code MÖVE records as where the card was issued, S for the shop by default. Example: {\"createOperation\": \"createCustomerCard002\", \"medium\": \"D\", \"origin\": \"S\"}."
+          },
+          {
+            "name": "appointments",
+            "type": "json",
+            "label": "Appointments",
+            "description": "How delivery appointments are proposed and booked, as an object. maxDateRequests is how often one request for delivery dates may ask MÖVE, which proposes five dates each time; the default is 6. defaultDayTimeCode is the MÖVE day-time code a delivery is booked with when the customer names none; MÖVE requires one, so without it the customer must choose. Example: {\"maxDateRequests\": 6, \"defaultDayTimeCode\": \"G\"}."
           }
         ]
       }

@@ -557,6 +557,6 @@ describe('createMoeveClient: fixtures transport', () => {
   });
 
   it('names an operation that has no fixture', async () => {
-    await expect(fixtures.call('createCoupon', { couponNumber: 1, effectiveDate: 1, numberOfCustomer: 1 })).rejects.toThrow(/createCoupon/);
+    await expect(fixtures.call('changePassword', { numberOfCustomer: 1 })).rejects.toThrow(/changePassword/);
   });
 });

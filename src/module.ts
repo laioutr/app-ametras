@@ -2,7 +2,15 @@ import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
 import { defu } from 'defu';
 import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
-import type { AmetrasCodeMappings, AmetrasFeature, AmetrasSchedulingOptions, AmetrasStore, OutstandingSign } from './runtime/shared/config';
+import type {
+  AmetrasAppointmentOptions,
+  AmetrasCodeMappings,
+  AmetrasCustomerCardOptions,
+  AmetrasFeature,
+  AmetrasSchedulingOptions,
+  AmetrasStore,
+  OutstandingSign,
+} from './runtime/shared/config';
 import type { Nuxt } from '@nuxt/schema';
 import type { H3Event } from 'h3';
 import { name, version } from '../package.json';
@@ -41,6 +49,10 @@ export interface ModuleOptions {
   outstandingSign?: OutstandingSign;
   /** Which positions must be ready before the customer may book a delivery or pickup. */
   scheduling?: AmetrasSchedulingOptions;
+  /** Which MÖVE operation issues a customer card, and the medium and origin it records. */
+  customerCard?: AmetrasCustomerCardOptions;
+  /** How often a request for delivery dates may ask MÖVE, and the day-time code a delivery is booked with by default. */
+  appointments?: AmetrasAppointmentOptions;
   /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
   transport: 'live' | 'fixtures';
   /** Milliseconds before a MÖVE call is given up. */

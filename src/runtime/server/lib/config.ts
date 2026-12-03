@@ -2,7 +2,10 @@ import { LocationAddress, WELL_KNOWN_ORDER_STATUSES } from '@laioutr-core/canoni
 import { WELL_KNOWN_DELIVERY_STATUSES } from '@laioutr-core/canonical-types/entity/order';
 import { OpeningHours } from '@laioutr-core/core-types/common';
 import type {
+  AmetrasAppointmentOptions,
   AmetrasCodeMappings,
+  AmetrasCustomerCardOptions,
+  AmetrasDayTime,
   AmetrasFeature,
   AmetrasSchedulingOptions,
   AmetrasStore,
@@ -13,6 +16,9 @@ import type { MoeveClient } from '../moeve';
 import { name } from '../../../../package.json';
 import {
   assertLiveConnection,
+  CUSTOMER_CARD_MEDIA,
+  CUSTOMER_CARD_OPERATIONS,
+  DEFAULT_MAX_DATE_REQUESTS,
   DEFAULT_ORDER_BLOCK_CODES,
   DEFAULT_SKIP_ASSET_CODES,
   OUTSTANDING_SIGNS,
@@ -20,6 +26,7 @@ import {
   SCHEDULING_SCOPES,
   STORE_KINDS,
 } from '../../shared/config';
+import { WELL_KNOWN_COUPON_STATUSES } from '../../shared/tokens/coupon';
 import { createMoeveClient } from '../moeve';
 
 /** The app's settings as the server reads them: validated, with secrets parsed, and frozen so no request can change them for the next. */
@@ -40,6 +47,8 @@ export interface AmetrasConfig {
   readonly handlingDays?: Readonly<Record<string, number>>;
   readonly outstandingSign: OutstandingSign;
   readonly scheduling: DeepReadonly<Required<AmetrasSchedulingOptions>>;
+  readonly customerCard: Readonly<Required<AmetrasCustomerCardOptions>>;
+  readonly appointments: Readonly<Pick<Required<AmetrasAppointmentOptions>, 'maxDateRequests'> & AmetrasAppointmentOptions>;
   readonly transport: 'live' | 'fixtures';
   readonly timeoutMs: number;
 }
@@ -138,6 +147,22 @@ const readCodeMap = (value: unknown, option: string, allowed?: readonly string[]
   return value as Record<string, string>;
 };
 
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+const readDayTimes = (value: unknown): Record<string, AmetrasDayTime> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value))
+    throw configError('the option "codeMappings.dayTime" must be an object of MÖVE day-time code to day part and label.');
+  for (const [code, mapped] of Object.entries(value)) {
+    if (!isRecord(mapped) || !isText(mapped.dayPart) || !isText(mapped.label)) {
+      throw configError(
+        `the option "codeMappings.dayTime.${code}" must be {"dayPart": "…", "label": "…"}, such as {"dayPart": "morning", "label": "Morning"}.`
+      );
+    }
+  }
+  return value as Record<string, AmetrasDayTime>;
+};
+
 const readCodeMappings = (value: unknown): AmetrasCodeMappings | undefined => {
   if (value === undefined || value === null) return undefined;
   if (!isRecord(value)) throw configError('the option "codeMappings" must be an object.');
@@ -146,6 +171,9 @@ const readCodeMappings = (value: unknown): AmetrasCodeMappings | undefined => {
     orderDeliveryStatus: readCodeMap(value.orderDeliveryStatus, 'orderDeliveryStatus', WELL_KNOWN_DELIVERY_STATUSES),
     positionStatus: readCodeMap(value.positionStatus, 'positionStatus', WELL_KNOWN_DELIVERY_STATUSES),
     statusLabels: readCodeMap(value.statusLabels, 'statusLabels'),
+    dayTime: readDayTimes(value.dayTime),
+    couponType: readCodeMap(value.couponType, 'couponType'),
+    couponStatus: readCodeMap(value.couponStatus, 'couponStatus', WELL_KNOWN_COUPON_STATUSES),
   };
   return {
     ...value,
@@ -191,6 +219,35 @@ const readScheduling = (value: unknown): Required<AmetrasSchedulingOptions> => {
     excludeDeliveryBlocked: excludeDeliveryBlocked as boolean,
     excludeBooked: excludeBooked as boolean,
   };
+};
+
+const readCustomerCard = (value: unknown): Required<AmetrasCustomerCardOptions> => {
+  if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "customerCard" must be an object.');
+  const { createOperation = 'createCustomerCard', medium = 'D', origin = 'S' } = (value ?? {}) as Record<string, unknown>;
+  if (!CUSTOMER_CARD_OPERATIONS.includes(createOperation as (typeof CUSTOMER_CARD_OPERATIONS)[number])) {
+    throw configError(`the option "customerCard.createOperation" must be one of ${CUSTOMER_CARD_OPERATIONS.join(', ')}.`);
+  }
+  if (!CUSTOMER_CARD_MEDIA.includes(medium as (typeof CUSTOMER_CARD_MEDIA)[number])) {
+    throw configError(`the option "customerCard.medium" must be one of ${CUSTOMER_CARD_MEDIA.join(', ')}.`);
+  }
+  if (!isText(origin)) throw configError('the option "customerCard.origin" must be the MÖVE origin code, such as "S".');
+  return {
+    createOperation: createOperation as Required<AmetrasCustomerCardOptions>['createOperation'],
+    medium: medium as Required<AmetrasCustomerCardOptions>['medium'],
+    origin: origin.trim(),
+  };
+};
+
+const readAppointments = (value: unknown): AmetrasConfig['appointments'] => {
+  if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "appointments" must be an object.');
+  const { maxDateRequests = DEFAULT_MAX_DATE_REQUESTS, defaultDayTimeCode } = (value ?? {}) as Record<string, unknown>;
+  if (!isWholeCount(maxDateRequests) || maxDateRequests < 1) {
+    throw configError('the option "appointments.maxDateRequests" must be a whole number of requests, 1 or more.');
+  }
+  if (defaultDayTimeCode !== undefined && !isText(defaultDayTimeCode)) {
+    throw configError('the option "appointments.defaultDayTimeCode" must be a MÖVE day-time code, such as "G".');
+  }
+  return { maxDateRequests, ...(defaultDayTimeCode === undefined ? {} : { defaultDayTimeCode: defaultDayTimeCode.trim() }) };
 };
 
 const readOrderBlockCodes = (value: unknown): string[] => {
@@ -255,6 +312,8 @@ const read = (raw: unknown): AmetrasConfig => {
     handlingDays: readHandlingDays(copyOf(options.handlingDays)),
     outstandingSign: readOutstandingSign(options.outstandingSign),
     scheduling: readScheduling(copyOf(options.scheduling)),
+    customerCard: readCustomerCard(copyOf(options.customerCard)),
+    appointments: readAppointments(copyOf(options.appointments)),
     transport,
     timeoutMs,
   });
@@ -273,9 +332,11 @@ export const ametrasConfig = (raw: unknown): AmetrasConfig => {
   return config;
 };
 
-/** The store MÖVE reads stock from; the Cockpit marks it required, but a config file can still leave it out. */
+/** The store MÖVE reads stock from and books a new customer card to; the Cockpit marks it required, but a config file can still leave it out. */
 export const defaultStoreKeyOf = (config: AmetrasConfig): number => {
-  if (config.defaultStoreKey === undefined) throw configError('the option "defaultStoreKey" must be set to read stock from MÖVE.');
+  if (config.defaultStoreKey === undefined) {
+    throw configError('the option "defaultStoreKey" must be set to read stock from MÖVE and to issue customer cards.');
+  }
   return config.defaultStoreKey;
 };
 

@@ -14,7 +14,15 @@ import type {
 import type { OrderItemBase, OrderItemCost, OrderItemFulfillment } from '@laioutr-core/canonical-types/entity/order-item';
 import type { Money, OpeningHours } from '@laioutr-core/core-types/common';
 import type { EntityComponentType } from '@laioutr-core/core-types/orchestr';
-import { approximateDateFromMoeve, approximateDateRange, dateFromMoeve, moneyFromMoeve, quantityFromMoeve, timeFromMoeve } from '../moeve';
+import {
+  approximateDateFromMoeve,
+  approximateDateRange,
+  dateFromMoeve,
+  MOEVE_TIME_ZONE,
+  moneyFromMoeve,
+  quantityFromMoeve,
+  timeFromMoeve,
+} from '../moeve';
 
 /** A row of `fetchTenSalesContracts`, which carries every field of the sales contract head plus its type and number. */
 export type OrderHead = OutputFetchTenSalesContracts;
@@ -158,7 +166,8 @@ type SchedulingPosition = Pick<
 >;
 type SchedulingRules = OrderConfig['scheduling'];
 
-const appointmentKindOf = (position: SchedulingPosition): 'delivery' | 'pickup' | undefined => {
+/** Whether a position is delivered or picked up, by its delivery code; neither for any other code. */
+export const appointmentKindOf = (position: Pick<SchedulingPosition, 'deliveryCode'>): 'delivery' | 'pickup' | undefined => {
   const code = codeOf(position.deliveryCode);
   if (DELIVERY_CODES.has(code)) return 'delivery';
   return PICKUP_CODES.has(code) ? 'pickup' : undefined;
@@ -226,8 +235,6 @@ export const pickupStoreOf = (
   return store;
 };
 
-// MÖVE records wall-clock time without a zone; its installations run in Central European time.
-const MOEVE_TIME_ZONE = 'Europe/Berlin';
 const offsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: MOEVE_TIME_ZONE, timeZoneName: 'longOffset' });
 
 const offsetMinutesAt = (instant: number): number => {

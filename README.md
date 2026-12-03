@@ -32,8 +32,9 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 (warehouses and showrooms by MÖVE store key, with their storehouse letter and safety stock), `orderBlockCodes`
 (MÖVE order-block values that mean "cannot be ordered", default `["J"]`), `handlingDays` (working days from stock
 to dispatch per delivery type), `outstandingSign` (which sign of an order's bottom line is still open, default
-`negative`) and `scheduling` (which positions must be ready before an appointment can be booked). The Cockpit shows the
-expected shape beside each field.
+`negative`), `scheduling` (which positions must be ready before an appointment can be booked), `customerCard` (the
+operation, medium and origin a new customer card is issued with) and `appointments` (how often a request for delivery
+dates may ask MÖVE, and the default day-time code). The Cockpit shows the expected shape beside each field.
 
 The module refuses to start without a gateway URL and a company id. The `transport` module option set to
 `fixtures` answers from synthetic data and is meant for development only; the playground uses it.
@@ -81,6 +82,52 @@ that store's `openingHours`. A position can be scheduled when its goods are in a
 with it, by partial delivery or with `scheduling.scope: "order"` the whole order, is ready too; positions of a skipped
 supplier or asset code do not count. `scheduling.excludeDeliveryBlocked: false` ignores the block, and
 `scheduling.excludeBooked: false` lets a booked appointment be booked again.
+
+## Appointments
+
+With the `appointments` feature on (the default), a signed-in customer books the delivery or pickup of an order item
+that `OrderItem.ametrasScheduling` marks as schedulable. Each action checks that the item belongs to the customer (any
+other id is not found) and applies the scheduling rule again before it books anything; an item it holds back answers
+`NotSchedulableError` (code `AMETRAS_NOT_SCHEDULABLE`).
+
+| Action                               | What it does                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `ametras/appointment/delivery-dates` | Dates MÖVE proposes for a delivery, five per request from `from` (today by default), and `nextFrom` |
+| `ametras/appointment/book-delivery`  | Books the delivery on a date, with a day time                                                       |
+| `ametras/appointment/book-pickup`    | Books the pickup on a date, at a time if given, within the opening hours of its store               |
+
+MÖVE treats a request for dates as work of its own, so one call of `delivery-dates` asks at most
+`appointments.maxDateRequests` times (default 6) and nothing is cached; the frontend asks only when the customer opens
+scheduling. A pickup has no proposed dates: the frontend picks a day within the store's `openingHours`, and
+`book-pickup` refuses a day or time the store is closed. MÖVE requires a day time for a delivery: the customer names a
+code or a day part of `codeMappings.dayTime` (code to `{ "dayPart", "label" }`, which the dates show), or the booking
+uses `appointments.defaultDayTimeCode`; without either it is refused.
+
+## Customer card
+
+With the `customerCard` feature on (the default):
+
+- `ametras/customer-card/check` answers only whether MÖVE knows a card number of up to 17 digits, open to guests. It
+  can be used to guess numbers, so the project should rate-limit it per client; the app does not.
+- `ametras/customer-card/create` issues a card to the signed-in customer, through `customerCard.createOperation`
+  (`createCustomerCard` by default), at the customer's store or the default store. It requires the version of the card
+  terms the customer accepted; MÖVE does not store it, so the project records it with the customer.
+
+## Coupons
+
+With the `coupons` feature on (the default):
+
+- `ametras/coupon/customer-coupons` lists the signed-in customer's coupons with what is left on them.
+- `ametras/coupon/check` tells whether a coupon can be redeemed now; an unknown coupon is `valid: false`. A coupon is
+  only checked: MÖVE settles it when the order is handed over, and nothing is held back in between.
+
+`codeMappings.couponType` maps MÖVE's coupon types to a kind (`gift-card`, `reward`, `store-credit`) and
+`codeMappings.couponStatus` a coupon's asset code to a status. An unmapped type reads as `gift-card` and an unmapped
+asset code as `unknown`, each with a warning. Coupons are issued only on the server, when the order handover passes on a
+sold voucher; no action mints one.
+
+All three features answer `AmetrasFeatureDisabledError` (code `AMETRAS_FEATURE_DISABLED`) while switched off, and
+nothing of them is cached.
 
 ## Development
 

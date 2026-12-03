@@ -1,0 +1,27 @@
+{
+  "output": [
+    {
+      "countOfCustomerCards": 1,
+      "customer": {
+        "additionalNameOfCustomer": "",
+        "businessPhone": "",
+        "countryCode": "D",
+        "dateOfBirth": 19800517,
+        "EMail": "erika@example.invalid",
+        "mobilePhone": "",
+        "nameOfPlace": "Beispielstadt",
+        "postCode": "12345",
+        "prenameOfCustomer": "Erika",
+        "privatePhone": "",
+        "salutationCode": 2,
+        "street": "Musterweg 1",
+        "surnameOfCustomer": "Beispiel",
+        "title": ""
+      },
+      "customerCardBalance": "1250",
+      "languageKey": "D",
+      "numberOfCustomer": 4711,
+      "salesContractExistingFlag": "J"
+    }
+  ]
+}

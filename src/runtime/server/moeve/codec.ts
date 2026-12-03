@@ -159,6 +159,17 @@ export const approximateDateRange = (approx: ApproximateDate): { earliest: strin
   return { earliest: `${prefix}-${pad(first, 2)}`, latest: `${prefix}-${pad(last, 2)}` };
 };
 
+/** MÖVE records wall-clock dates and times without a zone; its installations run in Central European time. */
+export const MOEVE_TIME_ZONE = 'Europe/Berlin';
+
+const dayFormat = new Intl.DateTimeFormat('en-US', { timeZone: MOEVE_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** The ISO date it is in MÖVE's time zone at `instant`. */
+export const moeveDateAt = (instant: Date): string => {
+  const part = (type: Intl.DateTimeFormatPartTypes) => dayFormat.formatToParts(instant).find((each) => each.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
+
 export const timeFromMoeve = (raw: number | string | undefined): string | undefined => {
   const digits = digitsOf(raw, 6);
   if (digits?.length !== 6 || /^0+$/.test(digits)) return undefined;

@@ -21,7 +21,39 @@ export interface AmetrasCodeMappings {
   positionStatus?: Record<string, string>;
   /** MÖVE order status code to the label an order shows as its status. */
   statusLabels?: Record<string, string>;
+  /** MÖVE day-time code, such as `V`, to the day part and the label it shows. */
+  dayTime?: Record<string, AmetrasDayTime>;
+  /** MÖVE coupon type to a coupon kind. */
+  couponType?: Record<string, string>;
+  /** MÖVE asset code of a coupon to a coupon status. */
+  couponStatus?: Record<string, string>;
 }
+
+export interface AmetrasDayTime {
+  dayPart: string;
+  label: string;
+}
+
+export const CUSTOMER_CARD_OPERATIONS = ['createCustomerCard', 'createCustomerCard002'] as const;
+export const CUSTOMER_CARD_MEDIA = ['D', 'P'] as const;
+
+export interface AmetrasCustomerCardOptions {
+  /** The MÖVE operation that issues a card; `createCustomerCard002` exists only on some installations. Defaults to `createCustomerCard`. */
+  createOperation?: (typeof CUSTOMER_CARD_OPERATIONS)[number];
+  /** `D` for a digital card, `P` for a plastic one. Defaults to `D`. */
+  medium?: (typeof CUSTOMER_CARD_MEDIA)[number];
+  /** Where MÖVE records the card was issued. Defaults to `S`, the shop. */
+  origin?: string;
+}
+
+export interface AmetrasAppointmentOptions {
+  /** How often one request for delivery dates may ask MÖVE, five dates at a time. Defaults to 6. */
+  maxDateRequests?: number;
+  /** The MÖVE day-time code a delivery is booked with when the customer names none; MÖVE requires one. */
+  defaultDayTimeCode?: string;
+}
+
+export const DEFAULT_MAX_DATE_REQUESTS = 6;
 
 export type StoreAddress = z.infer<typeof LocationAddress>;
 

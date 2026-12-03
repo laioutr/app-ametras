@@ -138,6 +138,25 @@ describe('ametrasConfig', () => {
       { ...live(), stores: [{ ...store(), openingHours: { timeZone: 'Europe/Berlin' } }] },
       /"stores\[0\]\.openingHours"/,
     ],
+    ['customer card settings that are not an object', { ...live(), customerCard: 'D' }, /"customerCard"/],
+    ['an unknown card operation', { ...live(), customerCard: { createOperation: 'createCard' } }, /"customerCard\.createOperation"/],
+    ['an unknown card medium', { ...live(), customerCard: { medium: 'X' } }, /"customerCard\.medium"/],
+    ['an empty card origin', { ...live(), customerCard: { origin: ' ' } }, /"customerCard\.origin"/],
+    ['appointment settings that are not an object', { ...live(), appointments: [] }, /"appointments"/],
+    [
+      'a date-request cap that is not a positive whole number',
+      { ...live(), appointments: { maxDateRequests: 0 } },
+      /"appointments\.maxDateRequests"/,
+    ],
+    ['an empty default day time', { ...live(), appointments: { defaultDayTimeCode: '' } }, /"appointments\.defaultDayTimeCode"/],
+    ['a day time that is not an object', { ...live(), codeMappings: { dayTime: { V: 'morning' } } }, /"codeMappings\.dayTime\.V"/],
+    ['a day time without a label', { ...live(), codeMappings: { dayTime: { V: { dayPart: 'morning' } } } }, /"codeMappings\.dayTime\.V"/],
+    ['a coupon type that is not text', { ...live(), codeMappings: { couponType: { B: 1 } } }, /"codeMappings\.couponType\.B"/],
+    [
+      'a coupon status that is not a coupon status',
+      { ...live(), codeMappings: { couponStatus: { I: 'blocked' } } },
+      /"codeMappings\.couponStatus\.I"/,
+    ],
   ])('fails with the app name on %s', (_case, raw, field) => {
     expect(() => ametrasConfig(raw)).toThrow('@laioutr-app/ametras');
     expect(() => ametrasConfig(raw)).toThrow(field);
@@ -217,6 +236,31 @@ describe('order settings', () => {
       openingHours: { timeZone: 'Europe/Berlin', schedule: { '1': [{ start: '10:00', end: '19:00' }] } },
     };
     expect(ametrasConfig({ ...live(), stores: [pickup] }).stores).toEqual([{ ...pickup, dispatchKeys: ['H501', 'Z501'] }]);
+  });
+});
+
+describe('appointment, customer card and coupon settings', () => {
+  it('issues cards through the documented operation, online from the shop, and asks MÖVE six times for dates, by default', () => {
+    const config = ametrasConfig(live());
+    expect(config.customerCard).toEqual({ createOperation: 'createCustomerCard', medium: 'D', origin: 'S' });
+    expect(config.appointments).toEqual({ maxDateRequests: 6 });
+  });
+
+  it("reads the retailer's card, appointment and coupon settings", () => {
+    const codeMappings = {
+      dayTime: { V: { dayPart: 'morning', label: 'Morning' }, G: { dayPart: 'all-day', label: 'All day' } },
+      couponType: { B: 'reward' },
+      couponStatus: { I: 'disabled' },
+    };
+    const config = ametrasConfig({
+      ...live(),
+      customerCard: { createOperation: 'createCustomerCard002', medium: 'P', origin: ' W ' },
+      appointments: { maxDateRequests: 3, defaultDayTimeCode: ' G ' },
+      codeMappings,
+    });
+    expect(config.customerCard).toEqual({ createOperation: 'createCustomerCard002', medium: 'P', origin: 'W' });
+    expect(config.appointments).toEqual({ maxDateRequests: 3, defaultDayTimeCode: 'G' });
+    expect(config.codeMappings).toEqual(codeMappings);
   });
 });
 
