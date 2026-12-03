@@ -74,7 +74,7 @@
       },
       {
         "label": "Retailer setup",
-        "description": "What differs from one retailer's MÖVE to the next. Each setting is a JSON value.",
+        "description": "What differs from one retailer's MÖVE to the next. Each setting is a JSON value, except the sign of the open amount.",
         "fields": [
           {
             "name": "features",
@@ -92,13 +92,13 @@
             "name": "codeMappings",
             "type": "json",
             "label": "Code mappings",
-            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}}."
+            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Three maps run the other way, from MÖVE code to value: orderStatus to an order status (open, confirmed, on-hold, shipped, completed, cancelled), positionStatus to a delivery status (pending, on-hold, delayed, ready-for-pickup, partially-shipped, shipped, delivered, partially-returned, returned, cancelled), each in place of the documented meaning, and statusLabels to the label an order shows for its status; without a label none is shown. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}, \"positionStatus\": {\"7\": \"delayed\"}, \"statusLabels\": {\"4\": \"Goods received\"}}."
           },
           {
             "name": "stores",
             "type": "json",
             "label": "Stores",
-            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1}]."
+            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\", \"dispatchKeys\", \"address\", \"openingHours\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. dispatchKeys lists the delivery code plus place-of-dispatch number of the pickups handed out at the store, such as H501, so an order shows where it is collected, with the store's address ({\"address1\", \"city\", \"postalCode\", \"countryCode\"}) and openingHours ({\"timeZone\", \"schedule\"} by ISO weekday, 1 for Monday). Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1, \"dispatchKeys\": [\"H501\"], \"address\": {\"address1\": \"Lagerstraße 1\", \"city\": \"Beispielstadt\", \"postalCode\": \"12345\", \"countryCode\": \"DE\"}, \"openingHours\": {\"timeZone\": \"Europe/Berlin\", \"schedule\": {\"1\": [{\"start\": \"10:00\", \"end\": \"19:00\"}]}}}]."
           },
           {
             "name": "orderBlockCodes",
@@ -111,6 +111,29 @@
             "type": "json",
             "label": "Handling days",
             "description": "Working days (Monday to Friday) from stock to dispatch, per MÖVE delivery type. Used once a variant's delivery type is known. Example: {\"S\": 2, \"P\": 5}."
+          },
+          {
+            "name": "outstandingSign",
+            "type": "select",
+            "label": "Sign of the open amount",
+            "description": "Which sign of an order's MÖVE bottom line means the customer still owes that amount. The storefront always shows the open amount as a positive figure.",
+            "default": "negative",
+            "options": [
+              {
+                "value": "negative",
+                "label": "Negative amounts are open"
+              },
+              {
+                "value": "positive",
+                "label": "Positive amounts are open"
+              }
+            ]
+          },
+          {
+            "name": "scheduling",
+            "type": "json",
+            "label": "Appointment scheduling",
+            "description": "Which positions must be ready before the customer may book a delivery or pickup appointment, as an object. scope is partialDelivery (every counted position of the same partial delivery, the default) or order (of the whole order). Positions of a store in kitchenStoreKeys are never scheduled by the customer. Positions of a supplier in skipSupplierNumbers or with an asset code in skipAssetCodes (default [\"T\"]) do not count. Example: {\"scope\": \"order\", \"kitchenStoreKeys\": [503], \"skipSupplierNumbers\": [9999], \"skipAssetCodes\": [\"T\"]}."
           }
         ]
       }

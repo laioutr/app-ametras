@@ -1,7 +1,25 @@
-import type { AmetrasCodeMappings, AmetrasFeature, AmetrasStore } from '../../shared/config';
+import { LocationAddress, WELL_KNOWN_ORDER_STATUSES } from '@laioutr-core/canonical-types';
+import { WELL_KNOWN_DELIVERY_STATUSES } from '@laioutr-core/canonical-types/entity/order';
+import { OpeningHours } from '@laioutr-core/core-types/common';
+import type {
+  AmetrasCodeMappings,
+  AmetrasFeature,
+  AmetrasSchedulingOptions,
+  AmetrasStore,
+  OutstandingSign,
+  StoreAddress,
+} from '../../shared/config';
 import type { MoeveClient } from '../moeve';
 import { name } from '../../../../package.json';
-import { assertLiveConnection, DEFAULT_ORDER_BLOCK_CODES, parseGatewayHeaders, STORE_KINDS } from '../../shared/config';
+import {
+  assertLiveConnection,
+  DEFAULT_ORDER_BLOCK_CODES,
+  DEFAULT_SKIP_ASSET_CODES,
+  OUTSTANDING_SIGNS,
+  parseGatewayHeaders,
+  SCHEDULING_SCOPES,
+  STORE_KINDS,
+} from '../../shared/config';
 import { createMoeveClient } from '../moeve';
 
 /** The app's settings as the server reads them: validated, with secrets parsed, and frozen so no request can change them for the next. */
@@ -20,6 +38,8 @@ export interface AmetrasConfig {
   readonly stores?: readonly DeepReadonly<AmetrasStore>[];
   readonly orderBlockCodes: readonly string[];
   readonly handlingDays?: Readonly<Record<string, number>>;
+  readonly outstandingSign: OutstandingSign;
+  readonly scheduling: DeepReadonly<Required<AmetrasSchedulingOptions>>;
   readonly transport: 'live' | 'fixtures';
   readonly timeoutMs: number;
 }
@@ -43,14 +63,33 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isWholeCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+const isWholeCountList = (value: unknown): value is number[] => Array.isArray(value) && value.every(isWholeCount);
+
+const readDispatchKeys = (value: unknown, at: string, claimed: Map<string, string>): string[] => {
+  if (!isTextList(value) || value.some((key) => !key.trim())) {
+    throw configError(`the option "${at}.dispatchKeys" must be a list of delivery code plus place-of-dispatch number, such as ["H501"].`);
+  }
+  // A pickup resolves to one store, so a key two stores list would pick one of them by chance.
+  return value.map((raw) => {
+    const key = raw.trim();
+    const owner = claimed.get(key);
+    if (owner !== undefined) throw configError(`the option "${at}.dispatchKeys" repeats ${key}, which ${owner} already lists.`);
+    claimed.set(key, at);
+    return key;
+  });
+};
+
 const readStores = (value: unknown): AmetrasStore[] | undefined => {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value)) throw configError('the option "stores" must be a list of stores.');
   const keys = new Set<number>();
+  const dispatchKeys = new Map<string, string>();
   return value.map((entry: unknown, index) => {
     const at = `stores[${index}]`;
     if (!isRecord(entry)) throw configError(`the option "${at}" must be an object.`);
-    const { key, name: storeName, kind, storehouseLocationCode, safetyStock } = entry;
+    const { key, name: storeName, kind, storehouseLocationCode, safetyStock, address, openingHours } = entry;
     // StockLevel and StockLocation ids carry the key, so it must be unique and survive a round trip through text.
     if (!isWholeCount(key)) throw configError(`the option "${at}.key" must be the MÖVE store key, a non-negative integer.`);
     if (keys.has(key)) throw configError(`the option "${at}.key" repeats the store key ${key}.`);
@@ -65,14 +104,85 @@ const readStores = (value: unknown): AmetrasStore[] | undefined => {
     if (safetyStock !== undefined && !isWholeCount(safetyStock)) {
       throw configError(`the option "${at}.safetyStock" must be a whole number of units, 0 or more.`);
     }
+    if (address !== undefined && !LocationAddress.safeParse(address).success) {
+      throw configError(
+        `the option "${at}.address" must be an address with address1, city, postalCode and an ISO countryCode such as "DE".`
+      );
+    }
+    if (openingHours !== undefined && !OpeningHours.safeParse(openingHours).success) {
+      throw configError(
+        `the option "${at}.openingHours" must be opening hours with a schedule by ISO weekday, such as {"1": [{"start": "10:00", "end": "19:00"}]}.`
+      );
+    }
     return {
       key,
       name: storeName,
       kind: kind as AmetrasStore['kind'],
       ...(storehouseLocationCode === undefined ? {} : { storehouseLocationCode: storehouseLocationCode.trim() }),
       ...(safetyStock === undefined ? {} : { safetyStock }),
+      ...(entry.dispatchKeys === undefined ? {} : { dispatchKeys: readDispatchKeys(entry.dispatchKeys, at, dispatchKeys) }),
+      ...(address === undefined ? {} : { address: address as StoreAddress }),
+      ...(openingHours === undefined ? {} : { openingHours: openingHours as OpeningHours }),
     };
   });
+};
+
+const readCodeMap = (value: unknown, option: string, allowed?: readonly string[]): Record<string, string> | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw configError(`the option "codeMappings.${option}" must be an object of MÖVE code to value.`);
+  for (const [code, mapped] of Object.entries(value)) {
+    if (typeof mapped !== 'string' || (allowed && !allowed.includes(mapped))) {
+      throw configError(`the option "codeMappings.${option}.${code}" must be ${allowed ? `one of ${allowed.join(', ')}` : 'text'}.`);
+    }
+  }
+  return value as Record<string, string>;
+};
+
+const readCodeMappings = (value: unknown): AmetrasCodeMappings | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw configError('the option "codeMappings" must be an object.');
+  const statusMaps = {
+    orderStatus: readCodeMap(value.orderStatus, 'orderStatus', WELL_KNOWN_ORDER_STATUSES),
+    positionStatus: readCodeMap(value.positionStatus, 'positionStatus', WELL_KNOWN_DELIVERY_STATUSES),
+    statusLabels: readCodeMap(value.statusLabels, 'statusLabels'),
+  };
+  return {
+    ...value,
+    ...Object.fromEntries(Object.entries(statusMaps).filter(([, map]) => map !== undefined)),
+  } as AmetrasCodeMappings;
+};
+
+const readOutstandingSign = (value: unknown): OutstandingSign => {
+  if (value === undefined || value === null) return 'negative';
+  if (!OUTSTANDING_SIGNS.includes(value as OutstandingSign)) {
+    throw configError(`the option "outstandingSign" must be one of ${OUTSTANDING_SIGNS.join(', ')}.`);
+  }
+  return value as OutstandingSign;
+};
+
+const readScheduling = (value: unknown): Required<AmetrasSchedulingOptions> => {
+  if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "scheduling" must be an object.');
+  const {
+    scope = 'partialDelivery',
+    kitchenStoreKeys = [],
+    skipSupplierNumbers = [],
+    skipAssetCodes = DEFAULT_SKIP_ASSET_CODES,
+  } = (value ?? {}) as Record<string, unknown>;
+  if (!SCHEDULING_SCOPES.includes(scope as (typeof SCHEDULING_SCOPES)[number])) {
+    throw configError(`the option "scheduling.scope" must be one of ${SCHEDULING_SCOPES.join(', ')}.`);
+  }
+  if (!isWholeCountList(kitchenStoreKeys)) throw configError('the option "scheduling.kitchenStoreKeys" must be a list of MÖVE store keys.');
+  if (!isWholeCountList(skipSupplierNumbers)) {
+    throw configError('the option "scheduling.skipSupplierNumbers" must be a list of MÖVE supplier numbers.');
+  }
+  if (!isTextList(skipAssetCodes))
+    throw configError('the option "scheduling.skipAssetCodes" must be a list of MÖVE asset codes, such as ["T"].');
+  return {
+    scope: scope as Required<AmetrasSchedulingOptions>['scope'],
+    kitchenStoreKeys: [...kitchenStoreKeys],
+    skipSupplierNumbers: [...skipSupplierNumbers],
+    skipAssetCodes: skipAssetCodes.map((code) => code.trim()),
+  };
 };
 
 const readOrderBlockCodes = (value: unknown): string[] => {
@@ -131,10 +241,12 @@ const read = (raw: unknown): AmetrasConfig => {
     gatewayHeaders,
     features: copyOf(options.features),
     mandatoryFields: copyOf(options.mandatoryFields),
-    codeMappings: copyOf(options.codeMappings),
+    codeMappings: readCodeMappings(copyOf(options.codeMappings)),
     stores: readStores(copyOf(options.stores)),
     orderBlockCodes: readOrderBlockCodes(copyOf(options.orderBlockCodes)),
     handlingDays: readHandlingDays(copyOf(options.handlingDays)),
+    outstandingSign: readOutstandingSign(options.outstandingSign),
+    scheduling: readScheduling(copyOf(options.scheduling)),
     transport,
     timeoutMs,
   });

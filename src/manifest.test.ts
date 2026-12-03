@@ -18,6 +18,8 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   stores: true,
   orderBlockCodes: true,
   handlingDays: true,
+  outstandingSign: true,
+  scheduling: true,
   transport: true,
   timeoutMs: true,
 };
@@ -40,10 +42,25 @@ describe('laioutr.manifest.json', () => {
     );
   });
 
-  it('shows an example in the description of every retailer setting', () => {
+  // A select lists its choices itself; a JSON value needs an example of its shape.
+  it('shows an example in the description of every JSON retailer setting', () => {
     const retailer = manifest.configSettings.sections.find((section) => section.label === 'Retailer setup');
-    for (const field of retailer?.fields ?? []) expect(field.description, field.name).toMatch(/Example: [[{]/);
-    expect(retailer?.fields.map((field) => field.name)).toEqual(expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays']));
+    for (const field of retailer?.fields.filter((each) => each.type === 'json') ?? []) {
+      expect(field.description, field.name).toMatch(/Example: [[{]/);
+    }
+    expect(retailer?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays', 'outstandingSign', 'scheduling'])
+    );
+  });
+
+  it('offers the two signs of the open amount, negative by default', () => {
+    const field = fields.find((each) => each.name === 'outstandingSign') as {
+      type: string;
+      default?: string;
+      options?: { value: string }[];
+    };
+    expect(field).toMatchObject({ type: 'select', default: 'negative' });
+    expect(field.options?.map((option) => option.value)).toEqual(['negative', 'positive']);
   });
 
   it('keeps the gateway headers, and only them, secret', () => {

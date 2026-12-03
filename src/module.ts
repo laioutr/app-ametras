@@ -2,7 +2,7 @@ import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
 import { defu } from 'defu';
 import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
-import type { AmetrasCodeMappings, AmetrasFeature, AmetrasStore } from './runtime/shared/config';
+import type { AmetrasCodeMappings, AmetrasFeature, AmetrasSchedulingOptions, AmetrasStore, OutstandingSign } from './runtime/shared/config';
 import type { Nuxt } from '@nuxt/schema';
 import type { H3Event } from 'h3';
 import { name, version } from '../package.json';
@@ -37,6 +37,10 @@ export interface ModuleOptions {
   orderBlockCodes?: string[];
   /** Working days from stock to dispatch, per MÖVE delivery type. */
   handlingDays?: Record<string, number>;
+  /** Which sign of an order's MÖVE bottom line means the customer still owes it. Defaults to `negative`. */
+  outstandingSign?: OutstandingSign;
+  /** Which positions must be ready before the customer may book a delivery or pickup. */
+  scheduling?: AmetrasSchedulingOptions;
   /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
   transport: 'live' | 'fixtures';
   /** Milliseconds before a MÖVE call is given up. */

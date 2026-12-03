@@ -89,6 +89,44 @@ describe('ametrasConfig', () => {
     ['handling days that are not an object', { ...live(), handlingDays: [2] }, /"handlingDays"/],
     ['handling days that are not whole days', { ...live(), handlingDays: { S: 1.5 } }, /"handlingDays\.S"/],
     ['negative handling days', { ...live(), handlingDays: { S: -1 } }, /"handlingDays\.S"/],
+    ['an unknown outstanding sign', { ...live(), outstandingSign: 'minus' }, /"outstandingSign"/],
+    ['an unknown scheduling scope', { ...live(), scheduling: { scope: 'delivery' } }, /"scheduling\.scope"/],
+    ['kitchen stores that are not store keys', { ...live(), scheduling: { kitchenStoreKeys: ['503'] } }, /"scheduling\.kitchenStoreKeys"/],
+    [
+      'skipped suppliers that are not numbers',
+      { ...live(), scheduling: { skipSupplierNumbers: 9999 } },
+      /"scheduling\.skipSupplierNumbers"/,
+    ],
+    ['skipped asset codes that are not text', { ...live(), scheduling: { skipAssetCodes: [1] } }, /"scheduling\.skipAssetCodes"/],
+    [
+      'an order status that is not canonical',
+      { ...live(), codeMappings: { orderStatus: { '8': 'done' } } },
+      /"codeMappings\.orderStatus\.8"/,
+    ],
+    [
+      'a position status that is not a delivery status',
+      { ...live(), codeMappings: { positionStatus: { '7': 'late' } } },
+      /"codeMappings\.positionStatus\.7"/,
+    ],
+    ['a status label that is not text', { ...live(), codeMappings: { statusLabels: { '8': 8 } } }, /"codeMappings\.statusLabels\.8"/],
+    ['dispatch keys that are not text', { ...live(), stores: [{ ...store(), dispatchKeys: 'H501' }] }, /"stores\[0\]\.dispatchKeys"/],
+    [
+      'a dispatch key two stores claim',
+      {
+        ...live(),
+        stores: [
+          { ...store(), dispatchKeys: ['H501'] },
+          { ...store(), key: 502, dispatchKeys: ['H501'] },
+        ],
+      },
+      /"stores\[1\]\.dispatchKeys".*H501/,
+    ],
+    ['an address without a city', { ...live(), stores: [{ ...store(), address: { address1: 'Weg 1' } }] }, /"stores\[0\]\.address"/],
+    [
+      'opening hours without a schedule',
+      { ...live(), stores: [{ ...store(), openingHours: { timeZone: 'Europe/Berlin' } }] },
+      /"stores\[0\]\.openingHours"/,
+    ],
   ])('fails with the app name on %s', (_case, raw, field) => {
     expect(() => ametrasConfig(raw)).toThrow('@laioutr-app/ametras');
     expect(() => ametrasConfig(raw)).toThrow(field);
@@ -109,6 +147,44 @@ describe('stock settings', () => {
   it('reads the handling days per delivery type', () => {
     expect(ametrasConfig({ ...live(), handlingDays: { S: 3, P: 0 } }).handlingDays).toEqual({ S: 3, P: 0 });
     expect(ametrasConfig(live()).handlingDays).toBeUndefined();
+  });
+});
+
+describe('order settings', () => {
+  it('reads a negative bottom line as open and schedules per partial delivery, skipping T, by default', () => {
+    const config = ametrasConfig(live());
+    expect(config.outstandingSign).toBe('negative');
+    expect(config.scheduling).toEqual({ scope: 'partialDelivery', kitchenStoreKeys: [], skipSupplierNumbers: [], skipAssetCodes: ['T'] });
+  });
+
+  it("reads the retailer's sign and scheduling rules", () => {
+    const config = ametrasConfig({
+      ...live(),
+      outstandingSign: 'positive',
+      scheduling: { scope: 'order', kitchenStoreKeys: [503], skipSupplierNumbers: [9999, 2119], skipAssetCodes: [' T ', 'U'] },
+    });
+    expect(config.outstandingSign).toBe('positive');
+    expect(config.scheduling).toEqual({
+      scope: 'order',
+      kitchenStoreKeys: [503],
+      skipSupplierNumbers: [9999, 2119],
+      skipAssetCodes: ['T', 'U'],
+    });
+  });
+
+  it('reads the status mappings and labels', () => {
+    const codeMappings = { orderStatus: { '8': 'shipped' }, positionStatus: { '7': 'delayed' }, statusLabels: { '4': 'Goods received' } };
+    expect(ametrasConfig({ ...live(), codeMappings }).codeMappings).toEqual(codeMappings);
+  });
+
+  it('reads the dispatch keys, address and opening hours of a pickup store', () => {
+    const pickup = {
+      ...store(),
+      dispatchKeys: [' H501 ', 'Z501'],
+      address: { address1: 'Lagerstraße 1', city: 'Beispielstadt', postalCode: '12345', countryCode: 'DE' },
+      openingHours: { timeZone: 'Europe/Berlin', schedule: { '1': [{ start: '10:00', end: '19:00' }] } },
+    };
+    expect(ametrasConfig({ ...live(), stores: [pickup] }).stores).toEqual([{ ...pickup, dispatchKeys: ['H501', 'Z501'] }]);
   });
 });
 

@@ -27,11 +27,13 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 | Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires.       |
 | Timeout in milliseconds       | Defaults to 8000.                                                           |
 
-**Retailer setup**, each a JSON value: `features` (switch MÖVE features on or off), `mandatoryFields`
+**Retailer setup**, each a JSON value except the choice `outstandingSign`: `features` (switch MÖVE features on or off), `mandatoryFields`
 (fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes), `stores`
 (warehouses and showrooms by MÖVE store key, with their storehouse letter and safety stock), `orderBlockCodes`
-(MÖVE order-block values that mean "cannot be ordered", default `["J"]`) and `handlingDays` (working days from stock
-to dispatch per delivery type). The Cockpit shows the expected shape beside each field.
+(MÖVE order-block values that mean "cannot be ordered", default `["J"]`), `handlingDays` (working days from stock
+to dispatch per delivery type), `outstandingSign` (which sign of an order's bottom line is still open, default
+`negative`) and `scheduling` (which positions must be ready before an appointment can be booked). The Cockpit shows the
+expected shape beside each field.
 
 The module refuses to start without a gateway URL and a company id. The `transport` module option set to
 `fixtures` answers from synthetic data and is meant for development only; the playground uses it.
@@ -51,6 +53,29 @@ at a time. Variant ids are MÖVE article ids, `NNNNNNN-NN`; any other id is left
 
 A variant is in stock while any is available, even under an order block. Without stock it is on backorder, since it
 can be ordered from the supplier, unless one of the `orderBlockCodes` forbids ordering; then it is out of stock.
+
+## Orders
+
+With the `orders` feature on (the default), a signed-in customer sees their MÖVE sales contracts. The project's identity
+provider names the customer through the Nitro hook `ametras:customer:resolve`; without it every order token answers
+as unauthenticated. An order belongs to the customer only if MÖVE lists it for their customer number, so any other id
+is not found. Nothing is cached: the data belongs to one visitor.
+
+| Token                                                             | What it carries                                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `ecommerce/order/all`, `ecommerce/order/by-id`                    | The customer's orders, newest first, id `<contract type>-<contract number>`                     |
+| `Order.base`, `state`, `cost`, `addresses`                        | Number and placement time, status from MÖVE's order status, invoice total, billing and delivery |
+| `Order.ametrasDetails`                                            | Deposit, open amount, financing, delivery window, delivery block, place of dispatch and codes   |
+| `ecommerce/order/items` → `OrderItem.base`, `cost`, `fulfillment` | The positions, id `<order id>-<position number>`; a kitchen order lists none                    |
+| `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, booked dates, partial delivery, status and tracking |
+| `ecommerce/order-item/product-variant`                            | The variant of an article position, id `NNNNNNN-NN`                                             |
+
+`codeMappings.orderStatus` and `positionStatus` replace the documented status meanings, and `codeMappings.statusLabels`
+supplies the label an order shows; without one, none is shown. A pickup shows the store whose `dispatchKeys` list its
+delivery code and place-of-dispatch number, such as `H501`, with that store's `address` and `openingHours`. A position
+can be scheduled when its goods are in and not yet dispatched, it is a delivery (`C`, `F`) or pickup (`H`, `Z`), the
+order carries no delivery block `J`, and every position that ships with it, by partial delivery or with
+`scheduling.scope: "order"` the whole order, is ready too; positions of a skipped supplier or asset code do not count.
 
 ## Development
 

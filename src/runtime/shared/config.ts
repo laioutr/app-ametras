@@ -1,7 +1,11 @@
+import type { LocationAddress } from '@laioutr-core/canonical-types';
+import type { OpeningHours } from '@laioutr-core/core-types/common';
+import type { z } from 'zod/v4';
+
 export type AmetrasFeature =
   'stock' | 'orders' | 'appointments' | 'customerCard' | 'coupons' | 'selectionOrders' | 'addressLookup' | 'newsletter';
 
-/** Keys are Laioutr-side identifiers, values the MÖVE codes. */
+/** Unless a field says otherwise, keys are Laioutr-side identifiers and values the MÖVE codes. */
 export interface AmetrasCodeMappings {
   salutation?: Record<string, string>;
   country?: Record<string, string>;
@@ -9,7 +13,15 @@ export interface AmetrasCodeMappings {
   deliveryCode?: Record<string, string>;
   typeOfDeliveryKey?: Record<string, string>;
   position?: { priceCode?: string; planningCode?: string; code1?: string };
+  /** MÖVE order status code to the canonical order status, in place of the documented meaning. */
+  orderStatus?: Record<string, string>;
+  /** MÖVE position status code to the canonical delivery status, in place of the documented meaning. */
+  positionStatus?: Record<string, string>;
+  /** MÖVE order status code to the label an order shows as its status. */
+  statusLabels?: Record<string, string>;
 }
+
+export type StoreAddress = z.infer<typeof LocationAddress>;
 
 export const STORE_KINDS = ['warehouse', 'showroom', 'other'] as const;
 
@@ -22,7 +34,30 @@ export interface AmetrasStore {
   storehouseLocationCode?: string;
   /** Whole units held back from sale at this store. */
   safetyStock?: number;
+  /** Delivery code plus place-of-dispatch number of the pickups handed out here, such as `H501`. */
+  dispatchKeys?: string[];
+  address?: StoreAddress;
+  openingHours?: OpeningHours;
 }
+
+export const OUTSTANDING_SIGNS = ['negative', 'positive'] as const;
+export type OutstandingSign = (typeof OUTSTANDING_SIGNS)[number];
+
+export const SCHEDULING_SCOPES = ['partialDelivery', 'order'] as const;
+
+/** Which positions must be ready before the customer may book a delivery or pickup appointment. */
+export interface AmetrasSchedulingOptions {
+  /** `partialDelivery`: every counted position of the same partial delivery; `order`: of the whole order. */
+  scope?: (typeof SCHEDULING_SCOPES)[number];
+  /** Stores whose positions are never scheduled by the customer. */
+  kitchenStoreKeys?: number[];
+  /** Suppliers whose positions do not count, such as internal ones. */
+  skipSupplierNumbers?: number[];
+  /** Asset codes whose positions do not count. Defaults to `['T']`. */
+  skipAssetCodes?: string[];
+}
+
+export const DEFAULT_SKIP_ASSET_CODES: readonly string[] = ['T'];
 
 /** Order-block values that mean "cannot be ordered" when a retailer sets none of its own. */
 export const DEFAULT_ORDER_BLOCK_CODES: readonly string[] = ['J'];

@@ -3,6 +3,8 @@ import fetchItemReservation from './fetchItemReservation.json';
 import fetchItemStores from './fetchItemStores.json';
 import fetchPositionsOfStock from './fetchPositionsOfStock.json';
 import fetchStockInformationDebitHierarchy from './fetchStockInformationDebitHierarchy.json';
+import fetchTenPositionsOfSalesContract002 from './fetchTenPositionsOfSalesContract002.json';
+import fetchTenSalesContracts from './fetchTenSalesContracts.json';
 import echo from './get_echo.json';
 
 /** What `call` returns for the operation, plus the exceptions MÖVE would send with it. */
@@ -19,5 +21,7 @@ export const moeveFixtures: Partial<Record<string, MoeveFixture>> = {
   fetchItemStores,
   fetchPositionsOfStock,
   fetchStockInformationDebitHierarchy,
+  fetchTenPositionsOfSalesContract002,
+  fetchTenSalesContracts,
   get_echo: echo,
 };
