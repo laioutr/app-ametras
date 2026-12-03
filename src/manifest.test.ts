@@ -22,6 +22,8 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   scheduling: true,
   customerCard: true,
   appointments: true,
+  addressLookup: true,
+  newsletter: true,
   transport: true,
   timeoutMs: true,
 };
@@ -51,7 +53,7 @@ describe('laioutr.manifest.json', () => {
       expect(field.description, field.name).toMatch(/Example: [[{]/);
     }
     expect(retailer?.fields.map((field) => field.name)).toEqual(
-      expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays', 'outstandingSign', 'scheduling', 'customerCard', 'appointments'])
+      expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays', 'outstandingSign', 'scheduling', 'customerCard', 'appointments', 'addressLookup', 'newsletter'])
     );
   });
 
@@ -60,6 +62,8 @@ describe('laioutr.manifest.json', () => {
     ['scheduling', ['scope', 'kitchenStoreKeys', 'skipSupplierNumbers', 'skipAssetCodes', 'excludeDeliveryBlocked', 'excludeBooked']],
     ['customerCard', ['createOperation', 'medium', 'origin']],
     ['appointments', ['maxDateRequests', 'defaultDayTimeCode']],
+    ['addressLookup', ['defaultCountry']],
+    ['newsletter', ['flag', 'channels']],
   ])('describes every key of %s, in words and in its example', (name, keys) => {
     const description = (fields.find((each) => each.name === name) as { description?: string } | undefined)?.description ?? '';
     const example = description.slice(description.indexOf('Example: '));

@@ -55,6 +55,21 @@ export interface AmetrasAppointmentOptions {
 
 export const DEFAULT_MAX_DATE_REQUESTS = 6;
 
+export interface AmetrasAddressLookupOptions {
+  /** The country, as a key of `codeMappings.country`, an address lookup searches when the request names none. */
+  defaultCountry?: string;
+}
+
+/** MÖVE's newsletter Dummy holds ten channels of two characters each. */
+export const MAX_NEWSLETTER_CHANNELS = 10;
+
+export interface AmetrasNewsletterOptions {
+  /** The value MÖVE's newsletter flag is set to on a subscription. Defaults to `J`. */
+  flag?: string;
+  /** Up to ten MÖVE channel codes of two characters, written in order into the channels of the flag's Dummy. */
+  channels?: string[];
+}
+
 export type StoreAddress = z.infer<typeof LocationAddress>;
 
 export const STORE_KINDS = ['warehouse', 'showroom', 'other'] as const;

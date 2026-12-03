@@ -34,7 +34,9 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 to dispatch per delivery type), `outstandingSign` (which sign of an order's bottom line is still open, default
 `negative`), `scheduling` (which positions must be ready before an appointment can be booked), `customerCard` (the
 operation, medium and origin a new customer card is issued with) and `appointments` (how often a request for delivery
-dates may ask MÖVE, and the default day-time code). The Cockpit shows the expected shape beside each field.
+dates may ask MÖVE, and the default day-time code), `addressLookup` (the country an address lookup searches by
+default) and `newsletter` (the value of MÖVE's newsletter flag and the channels a subscription sets). The Cockpit shows
+the expected shape beside each field.
 
 The module refuses to start without a gateway URL and a company id. The `transport` module option set to
 `fixtures` answers from synthetic data and is meant for development only; the playground uses it.
@@ -129,12 +131,54 @@ With the `coupons` feature on (the default):
 asset code as `unknown`, each with a warning. Coupons are issued only on the server, when the order handover passes on a
 sold voucher; no action mints one.
 
-All three features answer `AmetrasFeatureDisabledError` (code `AMETRAS_FEATURE_DISABLED`) while switched off, and
-nothing of them is cached.
+## Selection orders
+
+With the `selectionOrders` feature on (the default), a signed-in customer sees and settles their selection orders, the
+offers MÖVE keeps as sampled sales contracts until the customer confirms them.
+
+| Action                                    | What it does                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `ametras/selection-order/get-all`         | The customer's selection orders, newest first, each with its offer deadline, total and positions |
+| `ametras/selection-order/confirm`         | Confirms one by its `orderId`                                                                    |
+| `ametras/selection-order/remove-position` | Removes a position by its `orderItemId` and answers the selection as MÖVE lists it afterwards    |
+
+Ids follow the orders: `<contract type>-<contract number>` and `<selection id>-<position number>`, with money in cents.
+A selection belongs to the customer only if MÖVE lists it for their customer number, and both writes check that first:
+any other id, malformed or someone else's, is `OrderNotFoundError`. A repeat call meets the same check, so confirming
+a selection MÖVE no longer lists, or removing a position already gone, is not found; a selection MÖVE still lists after
+its confirmation is sent to MÖVE again, which decides. `remove-position` answers no
+`selectionOrder` once MÖVE no longer lists the selection, as after its last position. An unreadable selection is left
+out of the list with a warning, and one whose positions MÖVE does not answer is listed without `items`.
+
+## Address lookup
+
+With the `addressLookup` feature on (the default), `ametras/address/postcodes` suggests postcodes and places for what a
+visitor has typed (a query starting with a digit searches postcodes, any other places) and `ametras/address/streets`
+the streets of a postcode. Both are open to guests, need at least two characters, answer one page of MÖVE's result with
+each postcode and place, or each street, once, and search the request's `country`, by default `addressLookup.defaultCountry`,
+through `codeMappings.country`.
+
+## Newsletter
+
+With the `newsletter` feature on (the default), the app implements the canonical `newsletter/subscribe`: it sets MÖVE's
+newsletter flag to `newsletter.flag` (`J` by default) on the customer record of the email address and writes
+`newsletter.channels` into MÖVE's channels. MÖVE only flags a customer it already knows: it creates no subscriber, sends
+no confirmation and does no double opt-in, so the project must obtain and record consent itself. An address MÖVE knows
+no customer by answers `NewsletterEmailUnknownError` (code `AMETRAS_NEWSLETTER_EMAIL_UNKNOWN`, MÖVE code 7026), one MÖVE
+rejects answers the canonical `InvalidFieldError` on `email` (MÖVE code 1987), and a repeat subscription answers
+`success` again.
+
+Other apps implement `newsletter/subscribe` too. This one registers with `order: -10`, below the default, so a dedicated
+newsletter app wins; a project that wants MÖVE picks it in `laioutrrc.json` under `config.orchestr.providers`.
+
+The appointment, customer card, coupon, selection order, address lookup and newsletter features answer
+`AmetrasFeatureDisabledError` (code `AMETRAS_FEATURE_DISABLED`) while switched off, and nothing of them is cached.
 
 **Rate limits.** The app limits nothing itself. The project must rate-limit per client `ametras/customer-card/check`
-(it confirms guessed card numbers), `ametras/customer-card/create` (every call creates a card) and
-`ametras/coupon/check` (it answers the balance of guessed voucher numbers).
+(it confirms guessed card numbers), `ametras/customer-card/create` (every call creates a card),
+`ametras/coupon/check` (it answers the balance of guessed voucher numbers), `ametras/address/postcodes` and
+`ametras/address/streets` (each call is a MÖVE request, open to guests), and `newsletter/subscribe` when MÖVE provides it
+(it tells whether an email address belongs to a customer).
 
 ## Development
 

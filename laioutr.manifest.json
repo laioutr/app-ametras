@@ -146,6 +146,18 @@
             "type": "json",
             "label": "Appointments",
             "description": "How delivery appointments are proposed and booked, as an object. maxDateRequests is how often one request for delivery dates may ask MÖVE, which proposes five dates each time; the default is 6. defaultDayTimeCode is the MÖVE day-time code a delivery is booked with when the customer names none; MÖVE requires one, so without it the customer must choose. Example: {\"maxDateRequests\": 6, \"defaultDayTimeCode\": \"G\"}."
+          },
+          {
+            "name": "addressLookup",
+            "type": "json",
+            "label": "Address lookup",
+            "description": "How the postcode and street lookup searches, as an object. defaultCountry is the country searched when the storefront names none, as a key of codeMappings.country, which turns it into the MÖVE country code; an unmapped code is sent as it is. Without it, MÖVE searches without a country. Example: {\"defaultCountry\": \"DE\"}."
+          },
+          {
+            "name": "newsletter",
+            "type": "json",
+            "label": "Newsletter",
+            "description": "How a newsletter subscription is written to MÖVE, as an object. flag is the value MÖVE's newsletter flag is set to, J by default. channels lists up to ten MÖVE channel codes of one or two characters, written in order into the ten channels MÖVE keeps beside the flag; without channels the app sends none and MÖVE applies its own rule. MÖVE only flags a customer it already knows by the email address. Example: {\"flag\": \"J\", \"channels\": [\"EM\"]}."
           }
         ]
       }

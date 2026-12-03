@@ -2,11 +2,13 @@ import { LocationAddress, WELL_KNOWN_ORDER_STATUSES } from '@laioutr-core/canoni
 import { WELL_KNOWN_DELIVERY_STATUSES } from '@laioutr-core/canonical-types/entity/order';
 import { OpeningHours } from '@laioutr-core/core-types/common';
 import type {
+  AmetrasAddressLookupOptions,
   AmetrasAppointmentOptions,
   AmetrasCodeMappings,
   AmetrasCustomerCardOptions,
   AmetrasDayTime,
   AmetrasFeature,
+  AmetrasNewsletterOptions,
   AmetrasSchedulingOptions,
   AmetrasStore,
   OutstandingSign,
@@ -21,6 +23,7 @@ import {
   DEFAULT_MAX_DATE_REQUESTS,
   DEFAULT_ORDER_BLOCK_CODES,
   DEFAULT_SKIP_ASSET_CODES,
+  MAX_NEWSLETTER_CHANNELS,
   OUTSTANDING_SIGNS,
   parseGatewayHeaders,
   SCHEDULING_SCOPES,
@@ -49,6 +52,8 @@ export interface AmetrasConfig {
   readonly scheduling: DeepReadonly<Required<AmetrasSchedulingOptions>>;
   readonly customerCard: Readonly<Required<AmetrasCustomerCardOptions>>;
   readonly appointments: Readonly<Pick<Required<AmetrasAppointmentOptions>, 'maxDateRequests'> & AmetrasAppointmentOptions>;
+  readonly addressLookup: Readonly<AmetrasAddressLookupOptions>;
+  readonly newsletter: DeepReadonly<Required<AmetrasNewsletterOptions>>;
   readonly transport: 'live' | 'fixtures';
   readonly timeoutMs: number;
 }
@@ -250,6 +255,29 @@ const readAppointments = (value: unknown): AmetrasConfig['appointments'] => {
   return { maxDateRequests, ...(defaultDayTimeCode === undefined ? {} : { defaultDayTimeCode: defaultDayTimeCode.trim() }) };
 };
 
+const readAddressLookup = (value: unknown): AmetrasAddressLookupOptions => {
+  if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "addressLookup" must be an object.');
+  const { defaultCountry } = (value ?? {}) as Record<string, unknown>;
+  if (defaultCountry === undefined) return {};
+  if (typeof defaultCountry !== 'string' || !/^[A-Z]{2}$/.test(defaultCountry)) {
+    throw configError('the option "addressLookup.defaultCountry" must be a two-letter country code, such as "DE".');
+  }
+  return { defaultCountry };
+};
+
+const readNewsletter = (value: unknown): Required<AmetrasNewsletterOptions> => {
+  if (value !== undefined && value !== null && !isRecord(value)) throw configError('the option "newsletter" must be an object.');
+  const { flag = 'J', channels = [] } = (value ?? {}) as Record<string, unknown>;
+  if (!isText(flag)) throw configError('the option "newsletter.flag" must be the value MÖVE sets its newsletter flag to, such as "J".');
+  const codes = isTextList(channels) ? channels.map((code) => code.trim()) : undefined;
+  if (!codes || codes.length > MAX_NEWSLETTER_CHANNELS || codes.some((code) => code.length === 0 || code.length > 2)) {
+    throw configError(
+      `the option "newsletter.channels" must be a list of at most ${MAX_NEWSLETTER_CHANNELS} MÖVE channel codes of one or two characters.`
+    );
+  }
+  return { flag: flag.trim(), channels: codes };
+};
+
 const readOrderBlockCodes = (value: unknown): string[] => {
   if (value === undefined || value === null) return [...DEFAULT_ORDER_BLOCK_CODES];
   if (!Array.isArray(value) || value.some((code) => typeof code !== 'string')) {
@@ -314,6 +342,8 @@ const read = (raw: unknown): AmetrasConfig => {
     scheduling: readScheduling(copyOf(options.scheduling)),
     customerCard: readCustomerCard(copyOf(options.customerCard)),
     appointments: readAppointments(copyOf(options.appointments)),
+    addressLookup: readAddressLookup(copyOf(options.addressLookup)),
+    newsletter: readNewsletter(copyOf(options.newsletter)),
     transport,
     timeoutMs,
   });

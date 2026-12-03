@@ -157,6 +157,21 @@ describe('ametrasConfig', () => {
       { ...live(), codeMappings: { couponStatus: { I: 'blocked' } } },
       /"codeMappings\.couponStatus\.I"/,
     ],
+    ['address lookup settings that are not an object', { ...live(), addressLookup: 'DE' }, /"addressLookup"/],
+    [
+      'a default country that is no two-letter code',
+      { ...live(), addressLookup: { defaultCountry: 'DEU' } },
+      /"addressLookup\.defaultCountry"/,
+    ],
+    ['newsletter settings that are not an object', { ...live(), newsletter: [] }, /"newsletter"/],
+    ['an empty newsletter flag', { ...live(), newsletter: { flag: ' ' } }, /"newsletter\.flag"/],
+    ['newsletter channels that are not a list', { ...live(), newsletter: { channels: 'EM' } }, /"newsletter\.channels"/],
+    ['a newsletter channel longer than two characters', { ...live(), newsletter: { channels: ['EMAIL'] } }, /"newsletter\.channels"/],
+    [
+      'more newsletter channels than MÖVE holds',
+      { ...live(), newsletter: { channels: Array.from({ length: 11 }, (_, index) => String(index)) } },
+      /"newsletter\.channels"/,
+    ],
   ])('fails with the app name on %s', (_case, raw, field) => {
     expect(() => ametrasConfig(raw)).toThrow('@laioutr-app/ametras');
     expect(() => ametrasConfig(raw)).toThrow(field);
@@ -318,5 +333,23 @@ describe('moeveClientOf', () => {
   it('answers from fixtures under the fixtures transport', async () => {
     const config = ametrasConfig({ ...live(), transport: 'fixtures' });
     await expect(moeveClientOf(config).echo('ping')).resolves.toBe('fixtures');
+  });
+});
+
+describe('address lookup and newsletter settings', () => {
+  it('names no default country and flags the newsletter with J on no channel, by default', () => {
+    const config = ametrasConfig(live());
+    expect(config.addressLookup).toEqual({});
+    expect(config.newsletter).toEqual({ flag: 'J', channels: [] });
+  });
+
+  it("reads the retailer's default country, newsletter flag and channels", () => {
+    const config = ametrasConfig({
+      ...live(),
+      addressLookup: { defaultCountry: 'AT' },
+      newsletter: { flag: ' Y ', channels: [' EM', 'P'] },
+    });
+    expect(config.addressLookup).toEqual({ defaultCountry: 'AT' });
+    expect(config.newsletter).toEqual({ flag: 'Y', channels: ['EM', 'P'] });
   });
 });

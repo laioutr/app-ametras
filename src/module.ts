@@ -3,10 +3,12 @@ import { defu } from 'defu';
 import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
 import type {
+  AmetrasAddressLookupOptions,
   AmetrasAppointmentOptions,
   AmetrasCodeMappings,
   AmetrasCustomerCardOptions,
   AmetrasFeature,
+  AmetrasNewsletterOptions,
   AmetrasSchedulingOptions,
   AmetrasStore,
   OutstandingSign,
@@ -53,6 +55,10 @@ export interface ModuleOptions {
   customerCard?: AmetrasCustomerCardOptions;
   /** How often a request for delivery dates may ask MÖVE, and the day-time code a delivery is booked with by default. */
   appointments?: AmetrasAppointmentOptions;
+  /** The country an address lookup searches when the request names none. */
+  addressLookup?: AmetrasAddressLookupOptions;
+  /** The value MÖVE's newsletter flag is set to, and the channels a subscription sets. */
+  newsletter?: AmetrasNewsletterOptions;
   /** `fixtures` answers from synthetic data instead of calling MÖVE. Development only. */
   transport: 'live' | 'fixtures';
   /** Milliseconds before a MÖVE call is given up. */
