@@ -101,8 +101,9 @@ export const interfaceNames = (xsdNames: string[]) => {
 const SCALARS: Record<string, string> = {
   string: 'string',
   int: 'number',
-  integer: 'number',
-  long: 'number',
+  // Identifiers such as card numbers can exceed 2^53, so unbounded and 64-bit integers stay text.
+  integer: 'string',
+  long: 'string',
   // A decimal travels as text and is parsed by the codec, so no precision is lost on the way.
   decimal: 'string',
 };

@@ -30,6 +30,8 @@
     <xs:complexType name="inputFetchThing">
         <xs:sequence>
             <xs:element name="thingNumber" type="xs:int"/>
+            <xs:element minOccurs="0" name="cardNumber" type="xs:long"/>
+            <xs:element minOccurs="0" name="voucherNumber" type="xs:integer"/>
         </xs:sequence>
     </xs:complexType>
     <xs:complexType name="outputFetchThing">

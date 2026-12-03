@@ -1,21 +1,28 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateMoeveClient, interfaceNames } from './generate-moeve-client';
 
 const miniWsdl = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'mini.wsdl');
 
-const load = async () => {
-  const { operations, types } = generateMoeveClient(miniWsdl);
-  const file = join(mkdtempSync(join(tmpdir(), 'moeve-')), 'operations.ts');
+let dir: string;
+let operations: string;
+let types: string;
+let moeveOperations: Record<string, unknown>;
+
+beforeAll(async () => {
+  ({ operations, types } = generateMoeveClient(miniWsdl));
+  dir = mkdtempSync(join(tmpdir(), 'moeve-'));
+  const file = join(dir, 'operations.ts');
   writeFileSync(file, operations);
-  const { moeveOperations } = (await import(/* @vite-ignore */ file)) as {
-    moeveOperations: Record<string, unknown>;
-  };
-  return { operations, types, moeveOperations };
-};
+  ({ moeveOperations } = (await import(/* @vite-ignore */ file)) as { moeveOperations: Record<string, unknown> });
+});
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const load = async () => ({ operations, types, moeveOperations });
 
 describe('generateMoeveClient', () => {
   it('describes an rpc operation with its wrapper and list output', async () => {
@@ -65,6 +72,8 @@ describe('generateMoeveClient', () => {
     const { types } = await load();
     expect(types).toContain('amount?: string;');
     expect(types).toContain('count: number;');
+    expect(types).toContain('cardNumber?: string;');
+    expect(types).toContain('voucherNumber?: string;');
     expect(types).toContain('tags?: string[];');
     expect(types).toContain('export interface OutputFetchThing {');
     expect(types).toContain('exception?: MiniException[];');

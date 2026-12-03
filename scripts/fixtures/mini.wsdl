@@ -40,4 +40,9 @@
     <binding name="miniServicePortBinding" type="tns:miniService">
         <soap:binding style="rpc" transport="http://schemas.xmlsoap.org/soap/http"/>
     </binding>
+    <service name="MiniService">
+        <port name="miniServicePort" binding="tns:miniServicePortBinding">
+            <soap:address location="http://endpoint.invalid/"/>
+        </port>
+    </service>
 </definitions>

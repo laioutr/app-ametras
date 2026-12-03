@@ -357,7 +357,7 @@ export interface InputChangePassword {
 
 export interface InputCheckCoupon {
   couponCode?: string;
-  couponNumber?: number;
+  couponNumber?: string;
 }
 
 export interface InputCheckCustomerCardId {
@@ -676,7 +676,7 @@ export interface InputCreateSalesContractPositionExt01 {
   typeOfSalesContract: number;
   unitPrice?: string;
   voucherCode?: string;
-  voucherNumber?: number;
+  voucherNumber?: string;
 }
 
 export interface InputCreateTermination {
@@ -1017,7 +1017,7 @@ export interface OutputCreateCustomerCard {
 }
 
 export interface OutputCreateCustomerCard002 {
-  numberOfCustomerCard?: number;
+  numberOfCustomerCard?: string;
   success?: string;
 }
 
