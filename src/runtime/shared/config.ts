@@ -36,3 +36,21 @@ export const parseGatewayHeaders = (value: unknown): Record<string, string> | un
   if (entries.some(([, header]) => typeof header !== 'string')) throw fail();
   return Object.fromEntries(entries) as Record<string, string>;
 };
+
+/** MÖVE company numbers are positive, so 0 counts as missing like an empty endpoint. */
+export const assertLiveConnection = (input: {
+  appName: string;
+  transport: 'live' | 'fixtures';
+  endpoint?: string;
+  companyId?: number;
+  isBuilderPrepare: boolean;
+}): void => {
+  if (input.transport !== 'live' || input.isBuilderPrepare) return;
+  for (const option of ['endpoint', 'companyId'] as const) {
+    if (!input[option]) {
+      throw new Error(
+        `${input.appName}: the option "${option}" is required when transport is "live". Set it in the app settings or use transport "fixtures".`
+      );
+    }
+  }
+};

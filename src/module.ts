@@ -1,6 +1,6 @@
 import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
 import { defu } from 'defu';
-import { parseGatewayHeaders } from './runtime/shared/config';
+import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
 import type { AmetrasCodeMappings, AmetrasFeature, AmetrasStore } from './runtime/shared/config';
 import type { Nuxt } from '@nuxt/schema';
@@ -62,14 +62,13 @@ export default defineNuxtModule<Partial<ModuleOptions>>({
 
     // The module builder boots this package without any project settings to generate its types.
     const isBuilderPrepare = nuxt.options._prepare && nuxt.options.rootDir === createResolver(import.meta.url).resolve('..');
-    if (options.transport === 'live' && !isBuilderPrepare) {
-      for (const option of ['endpoint', 'companyId'] as const) {
-        if (!options[option])
-          throw new Error(
-            `${name}: the option "${option}" is required when transport is "live". Set it in the app settings or use transport "fixtures".`
-          );
-      }
-    }
+    assertLiveConnection({
+      appName: name,
+      transport: options.transport,
+      endpoint: options.endpoint,
+      companyId: options.companyId,
+      isBuilderPrepare,
+    });
 
     const { resolve } = createResolver(import.meta.url);
     const resolveRuntimeModule = (path: string) => resolve('./runtime', path);
