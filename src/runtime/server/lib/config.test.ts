@@ -287,6 +287,15 @@ describe('isEnabled', () => {
     expect(isEnabled(config, 'coupons')).toBe(true);
     expect(isEnabled(ametrasConfig(live()), 'stock')).toBe(true);
   });
+
+  it('keeps the newsletter off unless the retailer switches it on, and every other feature on by default', () => {
+    const config = ametrasConfig(live());
+    expect(isEnabled(config, 'newsletter')).toBe(false);
+    expect(isEnabled(ametrasConfig({ ...live(), features: { newsletter: true } }), 'newsletter')).toBe(true);
+    for (const feature of ['stock', 'orders', 'appointments', 'customerCard', 'coupons', 'selectionOrders', 'addressLookup'] as const) {
+      expect(isEnabled(config, feature), feature).toBe(true);
+    }
+  });
 });
 
 describe('defaultStoreKeyOf', () => {

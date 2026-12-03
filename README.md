@@ -27,7 +27,7 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 | Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires.       |
 | Timeout in milliseconds       | Defaults to 8000.                                                           |
 
-**Retailer setup**, each a JSON value except the choice `outstandingSign`: `features` (switch MÖVE features on or off), `mandatoryFields`
+**Retailer setup**, each a JSON value except the choice `outstandingSign`: `features` (switch MÖVE features on or off; each is on unless set to `false`, except the newsletter, which is off until set to `true`), `mandatoryFields`
 (fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes), `stores`
 (warehouses and showrooms by MÖVE store key, with their storehouse letter and safety stock), `orderBlockCodes`
 (MÖVE order-block values that mean "cannot be ordered", default `["J"]`), `handlingDays` (working days from stock
@@ -160,7 +160,9 @@ through `codeMappings.country`.
 
 ## Newsletter
 
-With the `newsletter` feature on (the default), the app implements the canonical `newsletter/subscribe`: it sets MÖVE's
+The `newsletter` feature is the one feature off by default: installing the app for stock or orders must not make MÖVE
+the project's newsletter provider. With `features.newsletter` set to `true`, the app implements the canonical
+`newsletter/subscribe`: it sets MÖVE's
 newsletter flag to `newsletter.flag` (`J` by default) on the customer record of the email address and writes
 `newsletter.channels` into MÖVE's channels. MÖVE only flags a customer it already knows: it creates no subscriber, sends
 no confirmation and does no double opt-in, so the project must obtain and record consent itself. An address MÖVE knows
@@ -169,7 +171,9 @@ rejects answers the canonical `InvalidFieldError` on `email` (MÖVE code 1987), 
 `success` again.
 
 Other apps implement `newsletter/subscribe` too. This one registers with `order: -10`, below the default, so a dedicated
-newsletter app wins; a project that wants MÖVE picks it in `laioutrrc.json` under `config.orchestr.providers`.
+newsletter app wins; a project that wants MÖVE switches the feature on and picks it in `laioutrrc.json` under
+`config.orchestr.providers`. While the feature is off, the action answers `AmetrasFeatureDisabledError` without calling
+MÖVE.
 
 The appointment, customer card, coupon, selection order, address lookup and newsletter features answer
 `AmetrasFeatureDisabledError` (code `AMETRAS_FEATURE_DISABLED`) while switched off, and nothing of them is cached.

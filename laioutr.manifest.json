@@ -80,7 +80,7 @@
             "name": "features",
             "type": "json",
             "label": "Features",
-            "description": "Switches MÖVE features on or off, as an object of feature to true or false. Features: stock, orders, appointments, customerCard, coupons, selectionOrders, addressLookup, newsletter. Example: {\"stock\": true, \"orders\": false}."
+            "description": "Switches MÖVE features on or off, as an object of feature to true or false. Features: stock, orders, appointments, customerCard, coupons, selectionOrders, addressLookup, newsletter. Each is on unless set to false, except that the newsletter is off until set to true, since it would make MÖVE the newsletter provider of the project. Example: {\"stock\": true, \"orders\": false, \"newsletter\": true}."
           },
           {
             "name": "mandatoryFields",
@@ -157,7 +157,7 @@
             "name": "newsletter",
             "type": "json",
             "label": "Newsletter",
-            "description": "How a newsletter subscription is written to MÖVE, as an object. flag is the value MÖVE's newsletter flag is set to, J by default. channels lists up to ten MÖVE channel codes of one or two characters, written in order into the ten channels MÖVE keeps beside the flag; without channels the app sends none and MÖVE applies its own rule. MÖVE only flags a customer it already knows by the email address. Example: {\"flag\": \"J\", \"channels\": [\"EM\"]}."
+            "description": "How a newsletter subscription is written to MÖVE, as an object; it applies once features sets newsletter to true. flag is the value MÖVE's newsletter flag is set to, J by default. channels lists up to ten MÖVE channel codes of one or two characters, written in order into the ten channels MÖVE keeps beside the flag; without channels the app sends none and MÖVE applies its own rule. MÖVE only flags a customer it already knows by the email address. Example: {\"flag\": \"J\", \"channels\": [\"EM\"]}."
           }
         ]
       }

@@ -370,7 +370,14 @@ export const defaultStoreKeyOf = (config: AmetrasConfig): number => {
   return config.defaultStoreKey;
 };
 
-export const isEnabled = (config: AmetrasConfig, feature: AmetrasFeature): boolean => config.features?.[feature] !== false;
+/**
+ * Features off until the retailer switches them on. The newsletter is one: an installed connector would otherwise become
+ * the project's newsletter provider unasked, letting any guest set MÖVE's marketing flag on a customer's address.
+ */
+const OFF_BY_DEFAULT: ReadonlySet<AmetrasFeature> = new Set(['newsletter']);
+
+export const isEnabled = (config: AmetrasConfig, feature: AmetrasFeature): boolean =>
+  config.features?.[feature] ?? !OFF_BY_DEFAULT.has(feature);
 
 /**
  * A new client per request: the client keeps the MÖVE session it signed in with, and a fresh one per request means an

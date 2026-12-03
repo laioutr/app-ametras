@@ -53,7 +53,17 @@ describe('laioutr.manifest.json', () => {
       expect(field.description, field.name).toMatch(/Example: [[{]/);
     }
     expect(retailer?.fields.map((field) => field.name)).toEqual(
-      expect.arrayContaining(['stores', 'orderBlockCodes', 'handlingDays', 'outstandingSign', 'scheduling', 'customerCard', 'appointments', 'addressLookup', 'newsletter'])
+      expect.arrayContaining([
+        'stores',
+        'orderBlockCodes',
+        'handlingDays',
+        'outstandingSign',
+        'scheduling',
+        'customerCard',
+        'appointments',
+        'addressLookup',
+        'newsletter',
+      ])
     );
   });
 
@@ -71,6 +81,11 @@ describe('laioutr.manifest.json', () => {
       expect(description.slice(0, description.indexOf('Example: ')), key).toContain(key);
       expect(example, key).toContain(`"${key}"`);
     }
+  });
+
+  it('tells that the newsletter is off until switched on, unlike every other feature', () => {
+    const description = (fields.find((each) => each.name === 'features') as { description?: string } | undefined)?.description ?? '';
+    expect(description).toMatch(/newsletter is off until/);
   });
 
   it('offers the two signs of the open amount, negative by default', () => {

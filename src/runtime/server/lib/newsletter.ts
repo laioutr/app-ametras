@@ -1,10 +1,11 @@
+import { isEnabled } from './config';
 import { InvalidFieldError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasConfig } from './config';
 import type { AmetrasContext } from './customer-orders';
 import type { InputChangeNewsletterFlag } from '../moeve';
 import type { SubscribeAction } from '@laioutr-core/canonical-types/newsletter';
 import type { ActionTokenInputOf, ActionTokenOutputOf } from '@laioutr-core/core-types/orchestr';
-import { NewsletterEmailUnknownError } from '../../shared/tokens/errors';
+import { AmetrasFeatureDisabledError, NewsletterEmailUnknownError } from '../../shared/tokens/errors';
 import { AmetrasError, changeNewsletterFlagDummy, encodeFixed } from '../moeve';
 
 /** MÖVE's code for an email address no customer record carries. */
@@ -44,6 +45,7 @@ export const subscribeNewsletter = async (
   ametras: AmetrasContext,
   input: ActionTokenInputOf<typeof SubscribeAction>
 ): Promise<ActionTokenOutputOf<typeof SubscribeAction>> => {
+  if (!isEnabled(ametras.config, 'newsletter')) throw new AmetrasFeatureDisabledError('newsletter');
   let success: string | undefined;
   try {
     success = (await ametras.moeve.call('changeNewsletterFlag', newsletterFlagInputOf(input.email, ametras.config))).output[0]?.success;

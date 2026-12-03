@@ -3,7 +3,7 @@ import { ametrasConfig, moeveClientOf } from './config';
 import { newsletterErrorOf, newsletterFlagInputOf, subscribeNewsletter } from './newsletter';
 import { InvalidFieldError, UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasContext } from './customer-orders';
-import { NewsletterEmailUnknownError } from '../../shared/tokens/errors';
+import { AmetrasFeatureDisabledError, NewsletterEmailUnknownError } from '../../shared/tokens/errors';
 import { AmetrasError, AmetrasTransportError, changeNewsletterFlagDummy, decodeFixed } from '../moeve';
 
 const configOf = (extra: Record<string, unknown> = {}) =>
@@ -16,7 +16,7 @@ const configOf = (extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 
-const guest = (config = configOf()): AmetrasContext => ({
+const guest = (config = configOf({ features: { newsletter: true } })): AmetrasContext => ({
   moeve: moeveClientOf(config),
   config,
   customerNumber: () => Promise.reject(new UnauthenticatedError()),
@@ -67,6 +67,13 @@ describe('newsletterFlagInputOf', () => {
 });
 
 describe('subscribeNewsletter', () => {
+  it('is switched off unless the retailer switches it on, and then calls MÖVE not at all', async () => {
+    const ametras = guest(configOf());
+    const call = vi.spyOn(ametras.moeve, 'call');
+    await expect(subscribeNewsletter(ametras, { email: 'erika@example.invalid' })).rejects.toBeInstanceOf(AmetrasFeatureDisabledError);
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it('flags the address in MÖVE for a guest, without asking who the visitor is', async () => {
     const ametras = guest();
     const call = vi.spyOn(ametras.moeve, 'call');
