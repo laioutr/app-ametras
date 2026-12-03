@@ -121,6 +121,8 @@ Vitest (plain `defineConfig`).
   - `MoeveClient.sessionId(): Promise<string>` — `fetchSessionId` once per client instance.
 - Envelope: rpc/literal, `<ser:{op}><{inPart}><input{Op}>…</input{Op}><session><companyId/><dialogName/>[<sessionId/>][<loopId/>]</session></{inPart}></ser:{op}>`, namespace `http://server.soap.moeve.ametras.com/`, `Content-Type: text/xml; charset=utf-8`, `SOAPAction: ""`.
 
+**Configuration:** `userName` (text, required for live transport): the user `fetchSessionId` signs in as. `MoeveClientConfig` gains `userName: string`; `ModuleOptions`, the manifest ("Connection" section) and `src/manifest.test.ts` gain the field in the same commit.
+
 - [ ] **Step 1: Failing tests** (`vi.spyOn(globalThis, 'fetch')`): `fetchItem` posts an envelope containing `<itemNumber>1234567</itemNumber>` and `<companyId>1</companyId>`; a response with `exception[0].code = 18` → `{ output: [] }`; code `7002` → `AmetrasError` with `code: 7002` and `operation: 'fetchItem'`; HTTP 502 with an HTML body → `AmetrasTransportError` with `status: 502`; a timeout → `AmetrasTransportError`; `all()` over two pages with `loopId` `'A'` then none returns both pages' rows and sends `<loopId>A</loopId>` on the second call; `echo('test')` returns `'test'`.
 - [ ] **Step 2: Run** `pnpm vitest run src/runtime/server/moeve/client.test.ts` → FAIL.
 - [ ] **Step 3: Implement** with `fetch` and `AbortSignal.timeout(timeoutMs)`; parse with `fast-xml-parser` (`removeNSPrefix`, `isArray` from the operation table, values kept as strings except `xs:int`). `transport: 'fixtures'` reads `fixtures/<op>.json` through a static import map and answers without network.
@@ -155,6 +157,12 @@ Vitest (plain `defineConfig`).
 - StockLevel id `${variantId}@${storeKey}`; StockLocation id `${storeKey}`, base from `stores` option (`{ key: number; name: string; address?: … }`).
 - Pure: `availabilityOf(rows: MoeveOutput<'fetchItem'>[]): { status, quantity }`, `stockLevelOf(row): StockLevelBase`.
 
+**Configuration** (each field in `ModuleOptions`, the manifest "Retailer setup" section with an example in its description, and the manifest test):
+- `stores[]` gains `safetyStock?: number` (whole units held back per store; shown and summed stock is `max(0, available - safetyStock)`) and `storehouseLocationCode?: string` (MÖVE's letter, so a row keyed `L` + `501` finds store `501`).
+- `orderBlockCodes: string[]`: `orderBlock` values that mean "cannot be ordered", default `['J']`; a retailer sets e.g. `['K', 'V']`.
+- `handlingDays?: Record<string, number>`: working days from stock to dispatch per MÖVE delivery type; `ProductVariant.availability.availabilityDate` = today + days when the variant's delivery type is known (from `fetchItem` if it carries it, otherwise left out until master data lands).
+- Tests: safety stock floors at 0 and is subtracted per store before summing; a configured order-block code turns 0 available into `outOfStock`; handling days skip weekends.
+
 - [ ] **Step 1: Failing tests** for the pure functions: available 3 → `{ status: 'inStock', quantity: 3 }`; available 0 with order stock 2 → `backorder`; `orderBlock: 'J'` and 0 available → `outOfStock`; rows summed across storehouse locations.
 - [ ] **Step 2–4:** Run → FAIL, implement, run → PASS. Resolvers call MÖVE per variant (no batch function exists) with at most 5 in flight; a variant whose call fails or whose id does not parse is left out with a warning naming it. Caches: availability `30s`, stock levels `60s`, hierarchy and reservations `60s`, incoming `10m`.
 - [ ] **Step 5: Commit** `feat(stock): live stock from MÖVE`.
@@ -169,6 +177,14 @@ Vitest (plain `defineConfig`).
 - `ecommerce/order/all`, `ecommerce/order/by-id`, `ecommerce/order/items`, `ecommerce/order-item/product-variant`; components `Order.base`, `Order.state`, `Order.cost`, `Order.addresses`, `OrderItem.base`, `OrderItem.cost`, `OrderItem.fulfillment`; own components `Order.ametrasDetails` (deposit, open amount, financing, delivery window, delivery block, place of dispatch, codes) and `OrderItem.ametrasScheduling` (`{ deliverySchedulable: boolean; pickUpSchedulable: boolean; deliveryDate?: string; pickUpDate?: string; tracking?: … }`).
 - Pure: `deliveryStatusOf(code: number): WellKnownDeliveryStatus` — 0,1,2,3,21,22,23 → `pending`; 4,5,6,7 → `pending`; 8,10 → `delivered`; 9 → `partially-shipped`; 20 → `cancelled`; other → `pending`. `schedulingOf(position, head)` per the documentation's rule: receipt date > 0, dispatch date 0, asset code not `R`/`S`, head delivery block not `J`; delivery for delivery code `C`/`F`, pickup for `H`/`Z`. `isKitchenOrder(head)` = asset code `K` (no positions requested).
 
+**Configuration** (same rule: `ModuleOptions`, manifest, manifest test):
+- `outstandingSign: 'negative' | 'positive'`, default `'negative'`: which sign of `bottomLineOfSalesContract` means "still open"; `Order.cost.outstanding` is always a positive amount or absent.
+- `codeMappings.orderStatus?` / `codeMappings.positionStatus?`: MÖVE status code to canonical status, overriding the documented defaults; `codeMappings.statusLabels?`: code to the label shown as `statusLabel`.
+- `scheduling`: `{ scope: 'partialDelivery' | 'order' (default 'partialDelivery'); kitchenStoreKeys: number[]; skipSupplierNumbers: number[]; skipAssetCodes: string[] (default ['T']) }`. Skipped positions do not count toward the rule; a position in a kitchen store is never schedulable; `scope: 'order'` requires every counted position of the whole order to pass.
+- `stores[]` gains `dispatchKeys?: string[]` (delivery code + place-of-dispatch number, e.g. `H501`) and optional `address`/`openingHours`, so a pickup delivery resolves to its pickup location; an unmapped key leaves the location out with a warning, never a throw.
+- Position status 7 maps to in-progress (a delay), not a missed appointment.
+- Tests: each scheduling option flips `schedulingOf`; sign handling both ways; a status override wins over the default; an unmapped dispatch key warns.
+
 - [ ] **Step 1: Failing tests** for `deliveryStatusOf` (every code above), `schedulingOf` (each condition flips the result), `isKitchenOrder`, and the head mapper turning the fixture into `Order.base` with `placedAt` ISO and totals in cents.
 - [ ] **Step 2–4:** Run → FAIL, implement, run → PASS. All handlers read `customerNumber()`; an order id that is not the customer's answers `OrderNotFoundError`. No cache blocks.
 - [ ] **Step 5: Commit** `feat(orders): order history and detail from MÖVE`.
@@ -181,6 +197,14 @@ Vitest (plain `defineConfig`).
 **Interfaces:**
 - Actions: `ametras/appointment/delivery-dates` (`{ orderItemId }` → `{ dates: { date: string; dayTime?: string }[] }`), `ametras/appointment/book-delivery` (`{ orderItemId, date, dayTime? }`), `ametras/appointment/book-pickup` (`{ orderItemId, date, time? }`), `ametras/customer-card/check` (`{ cardId }` → `{ valid: boolean; customerNumber?: number }`), `ametras/customer-card/create` (customer data → `{ cardNumber: string }`), `ametras/coupon/customer-coupons` (→ `{ coupons: { code: string; value: Money; validUntil?: string }[] }`), `ametras/coupon/check` (`{ code }` → `{ valid: boolean; value?: Money; validUntil?: string }`), `ametras/coupon/create` (`{ value: Money; recipient… }` → `{ code: string }`).
 - These names may change to canonical ones once the canonical-types proposal is decided; keep handlers thin so a rename is a token swap.
+
+**Configuration** (same rule):
+- `customerCard: { createOperation: 'createCustomerCard' | 'createCustomerCard002' (default the documented one); medium: 'D' | 'P' (default 'D'); origin: string (default 'S') }`. Card numbers are strings of up to 17 digits, sent as digits even where the WSDL types the field `xs:int`.
+- `codeMappings.couponType?` / `codeMappings.couponStatus?`: MÖVE code to `kind`/`status`; an unknown code yields kind `gift-card`, status unknown, with a warning.
+- `codeMappings.dayTime?`: MÖVE day-time code (e.g. `G`, `V`, `N`) to canonical day part and label.
+- `appointments.maxDateRequests` (default 6): `createDateRequest` calls per options request; options are never cached and fetched only on request. A head `deliveryBlock` of `J` and an already booked date both answer not schedulable.
+- Coupons are checked here and settled in the order handover; no reservation.
+- Tests: the configured create operation is the one called; an unknown coupon code warns and maps to the fallback; the date-request loop stops at the cap.
 
 - [ ] **Step 1: Failing tests**: booking an item `schedulingOf` rejects throws a `NotSchedulableError` before any MÖVE call; coupon value maps to cents; an unknown coupon (MÖVE exception) → `{ valid: false }`.
 - [ ] **Step 2–4:** Run → FAIL, implement, run → PASS. Each action checks `isEnabled(config, feature)`.
@@ -209,13 +233,23 @@ Vitest (plain `defineConfig`).
 - `HandoverStore = { get(key: string): Promise<HandoverState | undefined>; set(key: string, state: HandoverState): Promise<void> }` — a real second implementation is expected (Nitro storage, Checkoutr), so this is an interface, not a test seam.
 - Sequence: customer (create if new) → `createSalesContractHeadExt01002` → `createAdressOfDelivery` (if delivery address) → each position (`createSalesContractPositionExt01` / `createSalesContractPositionCatalog002`) → `setMeansOfPayment` with the external order number at Dummy 55–89 → `checkSalesContractHead`. State is stored after each step, keyed by `externalOrderNumber`.
 
+**Configuration** (same rule):
+- `shippingCostArticles?: Record<string, string>`: shipping method key to MÖVE variant id (`NNNNNNN-NN`) booked as the shipping-cost position when shipping costs are above 0; `shippingPriceCode` (default `'1'`).
+- `priceCodeByShippingMethod?: Record<string, string>`, falling back to `codeMappings.position.priceCode`.
+- `discountArticle?: string`: variant id for promotion and credit lines (e.g. `9999999-95`); without it such lines fail validation before any call.
+- `paymentReferences?: Record<string, { prefix?: string; lastChars?: number }>`: per means of payment, how the payment provider's transaction reference goes into `additionalInformation` (e.g. PayPal `{ prefix: 'RefNr ' }`, Klarna `{ lastChars: 25 }`); `HandoverOrder.payment` gains `transactionReference?: string`.
+- `pickupDispatch: { code: string; number: number }` default `{ code: 'L', number: 1 }`, overridden per pickup location by `stores[].dispatchCode/dispatchNumber`; `HandoverOrder` gains `pickupLocationId?`.
+- Head `deliveryDate` = ISO week (`YYYY00KW`) of today + the largest `leadTimeDays` of the items in working days (`HandoverOrder.items[].leadTimeDays?`), the current week without any.
+- `typeOfInformation` (default `'1'`).
+- Tests: shipping-cost position added and marked `*LAST`; payment reference shaped per config; pickup dispatch override; delivery week across a year boundary.
+
 - [ ] **Step 1: Failing tests** with an in-memory store and mocked `fetch`: the full sequence calls the operations in that order; a failure after the head leaves state `{ step: 'positions', salesContractNumber }` and a retry resumes at positions without a second head; mandatory fields from config missing → `AmetrasValidationError` before any call; texts pass `toMoeveText`; street over 30 → validation error.
 - [ ] **Step 2–4:** Run → FAIL, implement, run → PASS. No Orchestr action yet (open question 6).
 - [ ] **Step 5: Commit** `feat: order handover to MÖVE`.
 
 ### Task 11: Verify and document
 
-- [ ] **Step 1:** `README.md`: what the app does, configuration fields with their JSON shapes, the `ametras:customer:resolve` hook, the variant id convention, how to regenerate from a WSDL.
+- [ ] **Step 1:** `README.md`: what the app does, configuration fields with their JSON shapes and a worked example of one retailer setup, the `ametras:customer:resolve` hook, the variant id convention, how to regenerate from a WSDL.
 - [ ] **Step 2:** One changeset describing the app for its consumer.
 - [ ] **Step 3:** Run `pnpm dev:prepare && pnpm lint && pnpm test:types && pnpm test && pnpm prepack` → all pass.
 - [ ] **Step 4: Commit** `docs: document the Ametras connector`.

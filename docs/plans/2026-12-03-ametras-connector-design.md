@@ -166,6 +166,45 @@ from Checkoutr) is settled with Checkoutr's contract.
 | `mandatoryFields` per function | json |
 | `codeMappings` (salutation, country, delivery type, payment, store) | json |
 
+### Parity with the existing integration
+
+One retailer runs MÖVE today through a custom integration (a middleware plus Shopware plugins). Every business rule
+it hard-codes is a setting here, so that retailer reaches the same behaviour through configuration alone:
+
+| Rule in the existing integration | Setting |
+| --- | --- |
+| Session user for `fetchSessionId` | `userName` |
+| Company, store, dialog name | `companyId`, `defaultStoreKey`, `dialogName` |
+| Salutation, country, means of payment, delivery code, type-of-delivery key | `codeMappings.*` |
+| Position `priceCode`, `planningCode`, `code1` | `codeMappings.position`, `priceCodeByShippingMethod` |
+| Shipping-cost article per shipping method, price code 1 | `shippingCostArticles`, `shippingPriceCode` |
+| Promotion and credit article | `discountArticle` |
+| PayPal and Klarna reference in `additionalInformation` | `paymentReferences` |
+| Place of dispatch for pickups (default L/1, per pickup location) | `pickupDispatch`, `stores[].dispatchCode/dispatchNumber` |
+| Head delivery week from the largest lead time | `items[].leadTimeDays` (input), computed |
+| Per-store safety stock, warehouse/showroom letter | `stores[].safetyStock`, `stores[].storehouseLocationCode`, `stores[].kind` |
+| Order-block codes K/V | `orderBlockCodes` |
+| Handling time per delivery type | `handlingDays` |
+| Order and position status mapping and labels | `codeMappings.orderStatus/positionStatus/statusLabels` |
+| Sign of the open amount | `outstandingSign` |
+| Kitchen stores, internal suppliers, skipped asset code T | `scheduling.kitchenStoreKeys/skipSupplierNumbers/skipAssetCodes` |
+| Scheduling only when the whole order is ready | `scheduling.scope: 'order'` |
+| Day-time codes G/V/N | `codeMappings.dayTime` |
+| Pickup address and hours per delivery code + place of dispatch | `stores[].dispatchKeys`, `address`, `openingHours` |
+| Customer card variant, medium D/P, origin S | `customerCard` |
+| Coupon type and status codes | `codeMappings.couponType/couponStatus` |
+
+Deliberately not reproduced:
+
+- **Customer lookup with today's date as the password** (`checkMailLogin`, `checkCustomerLogin`). It reads a customer
+  and their card balance without a credential. Identity comes from the identity open question instead.
+- **Shopware order states and the status write-back** (`ready_for_erp`, `to_check`, cron, lock file). The storefront
+  reads order status live from MÖVE.
+- **Writing the sales contract number back to Klarna.** That belongs to the checkout's hand-off, not to a setting.
+
+Master-data rules (active flag, tax rate, text and property names, category root, price timelines, media categories)
+and the CSV stock fallback are configuration of the later master-data phase.
+
 The Cockpit's connection test accepts only HTTPS hostnames, so it can reach a gateway but not a bare MÖVE address.
 
 ## Caching
