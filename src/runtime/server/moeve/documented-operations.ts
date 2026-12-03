@@ -63,6 +63,14 @@ export interface DocumentedOperationTypes {
   changeCustomer002: { input: InputChangeCustomer; output: undefined };
 }
 
+// The runtime counterpart of the input types above, for writing requests in schema order.
+export const documentedInputTypes: Record<DocumentedOperation, string> = {
+  checkCustomerLogin002: 'InputCheckCustomerLogin',
+  checkMailLogin003: 'InputCheckMailLogin002',
+  createCustomer002: 'InputCreateCustomer',
+  changeCustomer002: 'InputChangeCustomer',
+};
+
 // The runtime counterpart of the output types above, for reading responses.
 export const documentedOutputTypes: Record<DocumentedOperation, string | undefined> = {
   checkCustomerLogin002: 'OutputCheckCustomerLogin',

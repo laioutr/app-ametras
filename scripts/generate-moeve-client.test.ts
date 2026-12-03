@@ -14,6 +14,8 @@ let shapes: string;
 let moeveOperations: Record<string, unknown>;
 let moeveShapes: Record<string, Record<string, string>>;
 let moeveOutputTypes: Record<string, string>;
+let moeveInputShapes: Record<string, [string, string][]>;
+let moeveInputTypes: Record<string, string>;
 
 beforeAll(async () => {
   ({ operations, types, shapes } = generateMoeveClient(miniWsdl));
@@ -23,9 +25,11 @@ beforeAll(async () => {
   ({ moeveOperations } = (await import(/* @vite-ignore */ file)) as { moeveOperations: Record<string, unknown> });
   const shapesFile = join(dir, 'shapes.ts');
   writeFileSync(shapesFile, shapes);
-  ({ moeveShapes, moeveOutputTypes } = (await import(/* @vite-ignore */ shapesFile)) as {
+  ({ moeveShapes, moeveOutputTypes, moeveInputShapes, moeveInputTypes } = (await import(/* @vite-ignore */ shapesFile)) as {
     moeveShapes: Record<string, Record<string, string>>;
     moeveOutputTypes: Record<string, string>;
+    moeveInputShapes: Record<string, [string, string][]>;
+    moeveInputTypes: Record<string, string>;
   });
 });
 
@@ -117,6 +121,25 @@ describe('generateMoeveClient', () => {
 
   it('names the type each operation returns', () => {
     expect(moeveOutputTypes).toEqual({ fetchThing: 'OutputFetchThing' });
+  });
+
+  it('lists every field of a sent type in the order of its sequence', () => {
+    expect(moeveInputShapes.InputFetchThing).toEqual([
+      ['thingNumber', 'int'],
+      ['cardNumber', 'text'],
+      ['voucherNumber', 'text'],
+      ['filter', 'MiniFilter'],
+      ['tags', 'text[]'],
+    ]);
+    expect(moeveInputShapes.MiniFilter).toEqual([
+      ['zone', 'text'],
+      ['area', 'int'],
+    ]);
+    expect(moeveInputShapes.OutputFetchThing).toBeUndefined();
+  });
+
+  it('names the type each operation sends', () => {
+    expect(moeveInputTypes).toEqual({ fetchThing: 'InputFetchThing', storeNote: 'InputStoreNote' });
   });
 });
 

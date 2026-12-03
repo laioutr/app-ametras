@@ -1,9 +1,9 @@
-import { documentedOperations, documentedOutputTypes } from './documented-operations';
+import { documentedInputTypes, documentedOperations, documentedOutputTypes } from './documented-operations';
 import { buildEnvelope, readEnvelope, readResponse } from './envelope';
 import { AmetrasError, AmetrasTransportError, MOEVE_TIMEOUT_CODE, NO_DATA_CODES } from './errors';
 import { answerFromFixture } from './fixtures-transport';
 import { moeveOperations } from './generated/operations';
-import { moeveOutputTypes } from './generated/shapes';
+import { moeveInputTypes, moeveOutputTypes } from './generated/shapes';
 import type { DocumentedOperationTypes } from './documented-operations';
 import type { MoeveRawResult, OperationDefinition } from './envelope';
 import type { MoeveOperationTypes } from './generated/types';
@@ -48,6 +48,7 @@ export interface MoeveClient {
 const DEFAULT_MAX_PAGES = 20;
 
 const operationTable: Record<string, OperationDefinition | undefined> = { ...moeveOperations, ...documentedOperations };
+const inputTypes: Record<string, string | undefined> = { ...moeveInputTypes, ...documentedInputTypes };
 const outputTypes: Record<string, string | undefined> = { ...moeveOutputTypes, ...documentedOutputTypes };
 
 const isLastPage = (loopId: string | undefined) => !loopId?.trim() || loopId.trim() === '*LAST';
@@ -98,7 +99,7 @@ export const createMoeveClient = (config: MoeveClientConfig): MoeveClient => {
           sessionId: opts.sessionId === false ? undefined : await sessionId(),
         }
       );
-    const { status, ok, text } = await post(op, buildEnvelope(op, definition, input, session));
+    const { status, ok, text } = await post(op, buildEnvelope(op, definition, inputTypes[op], input, session));
     const envelope = readEnvelope(text);
     if (envelope?.fault !== undefined) {
       throw new AmetrasTransportError(op, `MÖVE answered ${op} with a SOAP fault: ${envelope.fault}`, status);
@@ -141,14 +142,19 @@ export const createMoeveClient = (config: MoeveClientConfig): MoeveClient => {
     input: MoeveClientInput<Op>,
     opts: { maxPages?: number } = {}
   ): Promise<MoeveClientOutput<Op>[]> => {
-    const maxPages = opts.maxPages ?? DEFAULT_MAX_PAGES;
+    const maxPages = Math.max(1, opts.maxPages ?? DEFAULT_MAX_PAGES);
     const rows: MoeveClientOutput<Op>[] = [];
     let loopId: string | undefined;
     for (let page = 1; page <= maxPages; page++) {
-      const result = await call(op, input, loopId === undefined ? {} : { loopId });
+      const sent = loopId;
+      const result = await call(op, input, sent === undefined ? {} : { loopId: sent });
       rows.push(...result.output);
       loopId = result.loopId;
       if (isLastPage(loopId)) return rows;
+      if (loopId === sent) {
+        console.warn(`[ametras] MÖVE ${op}: answered with the loop id it was sent; stopped paging, the result may be incomplete.`);
+        return rows;
+      }
     }
     console.warn(`[ametras] MÖVE ${op}: stopped after ${maxPages} pages although MÖVE has more; the result is incomplete.`);
     return rows;

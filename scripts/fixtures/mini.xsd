@@ -32,6 +32,14 @@
             <xs:element name="thingNumber" type="xs:int"/>
             <xs:element minOccurs="0" name="cardNumber" type="xs:long"/>
             <xs:element minOccurs="0" name="voucherNumber" type="xs:integer"/>
+            <xs:element minOccurs="0" name="filter" type="tns:miniFilter"/>
+            <xs:element maxOccurs="unbounded" minOccurs="0" name="tags" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+    <xs:complexType name="miniFilter">
+        <xs:sequence>
+            <xs:element minOccurs="0" name="zone" type="xs:string"/>
+            <xs:element name="area" type="xs:int"/>
         </xs:sequence>
     </xs:complexType>
     <xs:complexType name="outputFetchThing">

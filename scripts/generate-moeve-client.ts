@@ -234,47 +234,66 @@ const emitTypes = (operations: OperationShape[], complexTypes: Map<string, XsdCo
   ].join('\n');
 };
 
-// The client reads responses without the schema, so it needs at runtime what the types say only at compile time:
-// which fields repeat, which nest another type and which are xs:int. Only types a response can carry are listed.
+// The client works without the schema, so it needs at runtime what the types say only at compile time: which fields
+// repeat, which nest another type and which are xs:int, and for what it sends, the order the sequence prescribes.
 const emitShapes = (operations: OperationShape[], complexTypes: Map<string, XsdComplexType>) => {
   const names = interfaceNames([...complexTypes.keys()]);
-  const reachable = new Set<string>();
-  const visit = (qname: string) => {
-    const name = local(qname);
-    if (!qname.startsWith('tns:') || reachable.has(name)) return;
-    reachable.add(name);
-    for (const element of elementsOf(complexTypes.get(name)!)) visit(element['@_type']);
+  const reachableFrom = (roots: string[]) => {
+    const reachable = new Set<string>();
+    const visit = (qname: string) => {
+      const name = local(qname);
+      if (!qname.startsWith('tns:') || reachable.has(name)) return;
+      reachable.add(name);
+      for (const element of elementsOf(complexTypes.get(name)!)) visit(element['@_type']);
+    };
+    roots.forEach(visit);
+    return [...reachable].sort();
   };
-  for (const op of operations) {
-    if (op.scalar) continue;
-    for (const element of elementsOf(complexTypes.get(op.wrapper!)!)) {
-      if (element['@_name'] !== op.input) visit(element['@_type']);
-    }
-  }
+  const wrapperElements = operations.flatMap((op) => (op.scalar ? [] : elementsOf(complexTypes.get(op.wrapper!)!).map((e) => ({ op, e }))));
+  const sent = reachableFrom(wrapperElements.filter(({ op, e }) => e['@_name'] === op.input).map(({ e }) => e['@_type']));
+  const returned = reachableFrom(wrapperElements.filter(({ op, e }) => e['@_name'] !== op.input).map(({ e }) => e['@_type']));
+
   const describe = (element: XsdElement, owner: string) => {
     const scalar = scalarOf(element['@_type'], names, owner);
     let base = scalar === 'number' ? 'int' : 'text';
     if (element['@_type'].startsWith('tns:')) base = scalar;
     return element['@_maxOccurs'] === 'unbounded' ? `${base}[]` : base;
   };
-  const entries = [...reachable].sort().flatMap((xsdName) => {
-    const fields = elementsOf(complexTypes.get(xsdName)!)
-      .map((element) => [element['@_name'], describe(element, xsdName)] as const)
-      .filter(([, shape]) => shape !== 'text');
+  const fieldsOf = (xsdName: string) =>
+    elementsOf(complexTypes.get(xsdName)!).map((element) => [element['@_name'], describe(element, xsdName)] as const);
+
+  const outputShapes = returned.flatMap((xsdName) => {
+    const fields = fieldsOf(xsdName).filter(([, shape]) => shape !== 'text');
     if (!fields.length) return [];
     return [`  ${names.get(xsdName)}: {\n${fields.map(([field, shape]) => `    ${field}: '${shape}',`).join('\n')}\n  },`];
   });
-  const outputs = operations.filter((op) => op.outputType).map((op) => `  ${op.name}: '${names.get(op.outputType!)}',`);
+  const inputShapes = sent.map((xsdName) => {
+    const tuples = fieldsOf(xsdName).map(([field, shape]) => `['${field}', '${shape}']`);
+    return tuples.length === 1 ?
+        `  ${names.get(xsdName)}: [${tuples[0]}],`
+      : `  ${names.get(xsdName)}: [\n${tuples.map((tuple) => `    ${tuple},`).join('\n')}\n  ],`;
+  });
+  const typeMap = (key: 'inputType' | 'outputType') =>
+    operations.filter((op) => op[key]).map((op) => `  ${op.name}: '${names.get(op[key]!)}',`);
   return [
     HEADER,
     '',
     '// Fields not listed are text; `int` is parsed to a number, a type name nests that type, `[]` marks a repeated element.',
     'export const moeveShapes: Record<string, Record<string, string>> = {',
-    ...entries,
+    ...outputShapes,
     '};',
     '',
     'export const moeveOutputTypes: Record<string, string> = {',
-    ...outputs,
+    ...typeMap('outputType'),
+    '};',
+    '',
+    '// Every field of a type that is sent, in the order of its sequence; the shapes read as in `moeveShapes`.',
+    'export const moeveInputShapes: Record<string, [field: string, shape: string][]> = {',
+    ...inputShapes,
+    '};',
+    '',
+    'export const moeveInputTypes: Record<string, string> = {',
+    ...typeMap('inputType'),
     '};',
     '',
   ].join('\n');

@@ -153,6 +153,46 @@ describe('createMoeveClient: request', () => {
     ).rejects.toMatchObject({ name: 'AmetrasValidationError', field: 'inputFetchItem.storeKey' });
   });
 
+  it('sends the input in the order of the schema, whatever order the caller used', async () => {
+    mockMoeve({ fetchItem: envelope('fetchItem', 'fetchItem_out', '') });
+    await createMoeveClient(config).call('fetchItem', { storeKey: 10, itemVersion: 1, itemNumber: 1234567 }, { sessionId: false });
+
+    expect(bodyOf('fetchItem')).toContain(
+      '<inputFetchItem><itemNumber>1234567</itemNumber><itemVersion>1</itemVersion><storeKey>10</storeKey></inputFetchItem>'
+    );
+  });
+
+  it('refuses a field the schema does not have, naming it', async () => {
+    const fetch = mockMoeve({});
+    await expect(
+      createMoeveClient(config).call('fetchItem', { ...fetchItemInput, 'x><y': 1 } as never, { sessionId: false })
+    ).rejects.toMatchObject({ name: 'AmetrasValidationError', field: 'inputFetchItem.x><y' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a fraction or a non-digit text for an xs:int field', async () => {
+    mockMoeve({});
+    const client = createMoeveClient(config);
+
+    await expect(client.call('fetchItem', { ...fetchItemInput, storeKey: 1.5 }, { sessionId: false })).rejects.toMatchObject({
+      field: 'inputFetchItem.storeKey',
+    });
+    await expect(
+      client.call('fetchItem', { ...fetchItemInput, storeKey: '1a' as unknown as number }, { sessionId: false })
+    ).rejects.toMatchObject({ field: 'inputFetchItem.storeKey' });
+  });
+
+  it('sends digits given as text for an xs:int field, as card numbers longer than a number need', async () => {
+    mockMoeve({ checkCustomerCardId: envelope('checkCustomerCardId', 'checkCustomerCardId_out', '') });
+    await createMoeveClient(config).call(
+      'checkCustomerCardId',
+      { customerCardNumber: '12345678901234567' as unknown as number },
+      { sessionId: false }
+    );
+
+    expect(bodyOf('checkCustomerCardId')).toContain('<customerCardNumber>12345678901234567</customerCardNumber>');
+  });
+
   it('calls an operation only the documentation lists', async () => {
     mockMoeve({
       checkCustomerLogin002: envelope(
@@ -292,6 +332,45 @@ describe('createMoeveClient: response', () => {
   });
 });
 
+describe('createMoeveClient: strict reading', () => {
+  it('decodes character references once', async () => {
+    mockMoeve({
+      fetchItem: envelope(
+        'fetchItem',
+        'fetchItem_out',
+        '<outputFetchItem><storehouseLocationCode>M&#246;bel &#xE4; &amp;#228;</storehouseLocationCode></outputFetchItem>'
+      ),
+    });
+    const result = await createMoeveClient(config).call('fetchItem', fetchItemInput);
+
+    expect(result.output).toEqual([{ storehouseLocationCode: 'Möbel ä &#228;' }]);
+  });
+
+  it('refuses a response with a document type declaration', async () => {
+    mockMoeve({ fetchItem: `<!DOCTYPE x [<!ENTITY a "b">]>${envelope('fetchItem', 'fetchItem_out', '')}` });
+
+    await expect(createMoeveClient(config).call('fetchItem', fetchItemInput)).rejects.toBeInstanceOf(AmetrasTransportError);
+  });
+
+  it('refuses the response of another operation', async () => {
+    mockMoeve({
+      fetchItem: envelope('checkCoupon', 'checkCoupon_out', '<exception><code>7002</code></exception>'),
+    });
+
+    await expect(createMoeveClient(config).call('fetchItem', fetchItemInput)).rejects.toBeInstanceOf(AmetrasTransportError);
+  });
+
+  it('refuses a response without its part', async () => {
+    mockMoeve({
+      fetchItem:
+        '<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>' +
+        '<ns2:fetchItemResponse xmlns:ns2="http://server.soap.moeve.ametras.com/"></ns2:fetchItemResponse></S:Body></S:Envelope>',
+    });
+
+    await expect(createMoeveClient(config).call('fetchItem', fetchItemInput)).rejects.toBeInstanceOf(AmetrasTransportError);
+  });
+});
+
 describe('createMoeveClient: exceptions', () => {
   it('treats a no-data code as an empty result', async () => {
     mockMoeve({
@@ -417,11 +496,28 @@ describe('createMoeveClient: all', () => {
 
   it('stops at the page cap and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockMoeve({ fetchTenSalesContracts: page('A', 1) });
+    mockMoeve({ fetchTenSalesContracts: [page('A', 1), page('B', 2), page('C', 3), page('D', 4)] });
     const rows = await createMoeveClient(config).all('fetchTenSalesContracts', { numberOfCustomer: 5 }, { maxPages: 3 });
 
     expect(rows).toHaveLength(3);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/fetchTenSalesContracts.*3 pages/));
+  });
+
+  it('stops when MÖVE repeats the loop id it was sent, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockMoeve({ fetchTenSalesContracts: [page('A', 1), page('A', 2), page('B', 3)] });
+    const rows = await createMoeveClient(config).all('fetchTenSalesContracts', { numberOfCustomer: 5 });
+
+    expect(rows).toEqual([{ numberOfSalesContract: 1 }, { numberOfSalesContract: 2 }]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/fetchTenSalesContracts.*loop id/));
+  });
+
+  it('reads at least one page', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockMoeve({ fetchTenSalesContracts: [page('A', 1), page('B', 2)] });
+    const rows = await createMoeveClient(config).all('fetchTenSalesContracts', { numberOfCustomer: 5 }, { maxPages: 0 });
+
+    expect(rows).toEqual([{ numberOfSalesContract: 1 }]);
   });
 });
 
@@ -451,6 +547,13 @@ describe('createMoeveClient: fixtures transport', () => {
   it('applies the exceptions a fixture carries like a live answer', async () => {
     expect(await fixtures.call('fetchTenSalesContracts', { numberOfCustomer: 1 })).toEqual({ output: [] });
     await expect(fixtures.call('checkCoupon', { couponNumber: '1' })).rejects.toMatchObject({ code: 7002 });
+  });
+
+  it('hands out a copy, so a caller cannot change the fixture', async () => {
+    const first = await fixtures.call('fetchItem', fetchItemInput);
+    first.output[0]!.availableStock = 'changed';
+
+    expect((await fixtures.call('fetchItem', fetchItemInput)).output[0]!.availableStock).toBe('2');
   });
 
   it('names an operation that has no fixture', async () => {

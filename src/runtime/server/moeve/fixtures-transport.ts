@@ -7,7 +7,7 @@ export const answerFromFixture = (op: string): MoeveRawResult => {
     throw new Error(`The MÖVE fixtures have no answer for "${op}". Add fixtures/${op}.json and register it in fixtures/index.ts.`);
   }
   return {
-    output: fixture.output,
+    output: structuredClone(fixture.output),
     exceptions: (fixture.exception ?? []).map((entry) => ({ code: entry.code, message: entry.message ?? '' })),
     loopId: fixture.loopId,
   };
