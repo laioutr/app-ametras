@@ -15,7 +15,7 @@ importers:
   .:
     dependencies:
       '@ebec/http':
-        specifier: 2.3.0
+        specifier: ^2.3.0
         version: 2.3.0
       '@nuxt/kit':
         specifier: 3.16.2
