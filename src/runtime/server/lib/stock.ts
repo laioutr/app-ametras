@@ -143,16 +143,6 @@ export const addWorkingDays = (today: Date, days: number): Date => {
   return date;
 };
 
-export const availabilityDateOf = (
-  deliveryType: string | undefined,
-  handlingDays: Readonly<Record<string, number>> | undefined,
-  today: Date
-): Date | undefined => {
-  const days =
-    deliveryType !== undefined && handlingDays && Object.hasOwn(handlingDays, deliveryType) ? handlingDays[deliveryType] : undefined;
-  return days === undefined ? undefined : addWorkingDays(today, days);
-};
-
 export const stockLevelIdOf = (variantId: string, storeKey: number): string => `${variantId}@${storeKey}`;
 
 export const parseStockLevelId = (id: string): { variantId: string; storeKey: number } | undefined => {

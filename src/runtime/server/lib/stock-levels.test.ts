@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
+import { moeveClientOf } from './moeve-client';
 import { resolveStockLevels } from './stock-levels';
 import type { MoeveClient, MoeveClientInput, MoeveResult } from '../moeve';
 

@@ -1,4 +1,4 @@
-import { AmetrasValidationError } from '../moeve';
+import { AmetrasValidationError } from '../moeve/errors';
 
 const VARIANT_ID = /^(\d{7})-(\d{2})$/;
 

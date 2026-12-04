@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lookupPostcodes, lookupStreets, moeveCountryOf, postcodeLookupInputOf, uniquePostcodes, uniqueStreets } from './address';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
+import { moeveClientOf } from './moeve-client';
 import { UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import { actionTokenRegistry } from '@laioutr-core/core-types/orchestr';
 import type { AmetrasContext } from './customer-orders';
@@ -9,6 +10,7 @@ import { AddressPostcodesAction, AddressStreetsAction } from '../../shared/token
 
 const configOf = (extra: Record<string, unknown> = {}) =>
   ametrasConfig({
+    defaultStoreKey: 10,
     dialogName: 'Laioutr',
     currency: 'EUR',
     amountsWithDecimalPoint: false,

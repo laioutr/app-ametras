@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookDelivery, bookPickup, collectDeliveryDates, dayTimeCodeFor, dayTimeOf, deliveryDates, pickupClosedAt } from './appointment';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
+import { moeveClientOf } from './moeve-client';
 import { InvalidFieldError, OrderNotFoundError, UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasContext } from './customer-orders';
 import type { OrderPosition } from './order';
@@ -11,6 +12,7 @@ const CUSTOMER = 4711;
 
 const configOf = (extra: Record<string, unknown> = {}) =>
   ametrasConfig({
+    defaultStoreKey: 10,
     dialogName: 'Laioutr',
     currency: 'EUR',
     amountsWithDecimalPoint: false,
@@ -131,15 +133,13 @@ describe('collectDeliveryDates', () => {
   });
 
   it('drops proposals before the starting day, repeated or unreadable', async () => {
-    const request = vi
-      .fn()
-      .mockResolvedValueOnce({
-        dateProposal1: 20261201,
-        dateProposal2: 20261208,
-        dateProposal3: 20261208,
-        dateProposal4: 20261399,
-        dateProposal5: 0,
-      });
+    const request = vi.fn().mockResolvedValueOnce({
+      dateProposal1: 20261201,
+      dateProposal2: 20261208,
+      dateProposal3: 20261208,
+      dateProposal4: 20261399,
+      dateProposal5: 0,
+    });
 
     expect(await collectDeliveryDates(request, '2026-12-07', 6)).toEqual({ dates: ['2026-12-08'] });
   });

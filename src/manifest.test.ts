@@ -17,7 +17,6 @@ const OPTIONS: Record<keyof ModuleOptions, true> = {
   codeMappings: true,
   stores: true,
   orderBlockCodes: true,
-  handlingDays: true,
   outstandingSign: true,
   scheduling: true,
   customerCard: true,
@@ -63,7 +62,6 @@ describe('laioutr.manifest.json', () => {
       expect.arrayContaining([
         'stores',
         'orderBlockCodes',
-        'handlingDays',
         'outstandingSign',
         'scheduling',
         'customerCard',

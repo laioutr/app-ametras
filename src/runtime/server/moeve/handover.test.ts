@@ -4,7 +4,8 @@ import { AmetrasError, AmetrasValidationError } from './errors';
 import { deliveryWeekOf, orderHashOf, paymentReferenceOf, planHandover, submitOrder } from './handover';
 import { setMeansOfPaymentDummy } from './layouts';
 import type { HandoverOrder, HandoverState, HandoverStore } from './handover-schema';
-import { ametrasConfig, moeveClientOf } from '../lib/config';
+import { ametrasConfig } from '../lib/config';
+import { moeveClientOf } from '../lib/moeve-client';
 
 const settingsOf = (extra: Record<string, unknown> = {}) =>
   ametrasConfig({

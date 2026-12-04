@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
 import { checkCoupon, couponStatusOf, customerCouponOf, customerCoupons, issueCoupon } from './coupon';
+import { moeveClientOf } from './moeve-client';
 import { UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasContext } from './customer-orders';
 import type { OutputFetchCustomerCoupons } from '../moeve';
@@ -11,6 +12,7 @@ const CUSTOMER = 4711;
 
 const configOf = (extra: Record<string, unknown> = {}) =>
   ametrasConfig({
+    defaultStoreKey: 10,
     dialogName: 'Laioutr',
     currency: 'EUR',
     amountsWithDecimalPoint: false,

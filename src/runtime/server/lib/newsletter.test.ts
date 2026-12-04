@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
+import { moeveClientOf } from './moeve-client';
 import { newsletterErrorOf, newsletterFlagInputOf, subscribeNewsletter } from './newsletter';
 import { InvalidFieldError, UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasContext } from './customer-orders';
@@ -8,6 +9,7 @@ import { AmetrasError, AmetrasTransportError, changeNewsletterFlagDummy, decodeF
 
 const configOf = (extra: Record<string, unknown> = {}) =>
   ametrasConfig({
+    defaultStoreKey: 10,
     dialogName: 'Laioutr',
     currency: 'EUR',
     amountsWithDecimalPoint: false,

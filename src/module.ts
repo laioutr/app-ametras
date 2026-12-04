@@ -1,6 +1,7 @@
 import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
 import { defu } from 'defu';
-import { assertLiveConnection, parseGatewayHeaders } from './runtime/shared/config';
+import { ametrasConfig } from './runtime/server/lib/config';
+import { parseGatewayHeaders } from './runtime/shared/config';
 import { registerLaioutrApp } from '@laioutr-core/kit';
 import type {
   AmetrasAddressLookupOptions,
@@ -47,8 +48,6 @@ export interface ModuleOptions {
   stores?: AmetrasStore[];
   /** MÖVE order-block values that mean an article cannot be ordered. Defaults to `['J']`. */
   orderBlockCodes?: string[];
-  /** Working days from stock to dispatch, per MÖVE delivery type. */
-  handlingDays?: Record<string, number>;
   /** Which sign of an order's MÖVE bottom line means the customer still owes it. Defaults to `negative`. */
   outstandingSign?: OutstandingSign;
   /** Which positions must be ready before the customer may book a delivery or pickup. */
@@ -112,19 +111,13 @@ export default defineNuxtModule<Partial<ModuleOptions>>({
     timeoutMs: 8000,
   },
   async setup(rawOptions, nuxt) {
-    // Under `fixtures` a project sets no connection, so the required options can be absent here.
-    const options = { ...rawOptions, gatewayHeaders: parseGatewayHeaders(rawOptions.gatewayHeaders) } as ModuleOptions;
-
     // The module builder boots this package without any project settings to generate its types.
     const isBuilderPrepare = nuxt.options._prepare && nuxt.options.rootDir === createResolver(import.meta.url).resolve('..');
-    assertLiveConnection({
-      appName: name,
-      transport: options.transport,
-      endpoint: options.endpoint,
-      companyId: options.companyId,
-      userName: options.userName,
-      isBuilderPrepare,
-    });
+    // The Cockpit's settings arrive here at build time, so a malformed one fails the build instead of every server start.
+    if (!isBuilderPrepare) ametrasConfig(rawOptions);
+
+    // Under `fixtures` a project sets no connection, so the required options can be absent here.
+    const options = { ...rawOptions, gatewayHeaders: parseGatewayHeaders(rawOptions.gatewayHeaders) } as ModuleOptions;
 
     const { resolve } = createResolver(import.meta.url);
     const resolveRuntimeModule = (path: string) => resolve('./runtime', path);
@@ -151,21 +144,12 @@ export default defineNuxtModule<Partial<ModuleOptions>>({
     });
 
     // Install peer-dependency modules only on prepare-step.
-    // This makes auto-imports and import-aliases work. Remove any modules you might not need.
+    // This makes auto-imports and import-aliases work.
     if (nuxt.options._prepare) {
       await installModule('@nuxt/image');
       await installModule('@laioutr-core/frontend-core');
       await installModule('@laioutr-core/orchestr');
     }
-
-    // Shared
-    // Imports and other stuff which is shared between client and server
-
-    // Client
-    // Add plugins, composables, etc.
-
-    // Server
-    // Add server-only imports, etc.
   },
 });
 

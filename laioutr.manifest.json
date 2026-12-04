@@ -107,12 +107,6 @@
             "description": "MÖVE order-block values that mean an article cannot be ordered, as a list. An article with one of them and nothing in stock is out of stock. Defaults to [\"J\"]. Example: [\"K\", \"V\"]."
           },
           {
-            "name": "handlingDays",
-            "type": "json",
-            "label": "Handling days",
-            "description": "Working days (Monday to Friday) from stock to dispatch, per MÖVE delivery type. Used once a variant's delivery type is known. Example: {\"S\": 2, \"P\": 5}."
-          },
-          {
             "name": "outstandingSign",
             "type": "select",
             "label": "Sign of the open amount",

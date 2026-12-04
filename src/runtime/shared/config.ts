@@ -2,6 +2,9 @@ import type { LocationAddress } from '@laioutr-core/canonical-types';
 import type { OpeningHours } from '@laioutr-core/core-types/common';
 import type { z } from 'zod/v4';
 
+/** The package name, which every settings error leads with; written out so the build can load this without reading JSON. */
+export const APP_NAME = '@laioutr-app/ametras';
+
 export const AMETRAS_FEATURES = [
   'stock',
   'orders',
@@ -168,6 +171,16 @@ export const parseGatewayHeaders = (value: unknown): Record<string, string> | un
   return Object.fromEntries(entries) as Record<string, string>;
 };
 
+// fetch calls only http and https, and a space a copy and paste carried along would otherwise reach it as part of the URL.
+const isHttpUrl = (text: string): boolean => {
+  if (/\s/.test(text)) return false;
+  try {
+    return ['http:', 'https:'].includes(new URL(text).protocol);
+  } catch {
+    return false;
+  }
+};
+
 /** MÖVE company numbers are positive, so 0 counts as missing like an empty endpoint. */
 export const assertLiveConnection = (input: {
   appName: string;
@@ -184,5 +197,10 @@ export const assertLiveConnection = (input: {
         `${input.appName}: the option "${option}" is required when transport is "live". Set it in the app settings or use transport "fixtures".`
       );
     }
+  }
+  if (!isHttpUrl(input.endpoint!)) {
+    throw new Error(
+      `${input.appName}: the option "endpoint" must be an http or https URL without spaces, such as "https://moeve.example.com/gateway".`
+    );
   }
 };

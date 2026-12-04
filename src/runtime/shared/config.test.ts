@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { assertLiveConnection, parseGatewayHeaders } from './config';
+import { APP_NAME, assertLiveConnection, parseGatewayHeaders } from './config';
+import { name } from '../../../package.json';
+
+describe('APP_NAME', () => {
+  it('is the package name', () => {
+    expect(APP_NAME).toBe(name);
+  });
+});
 
 describe('parseGatewayHeaders', () => {
   it('reads the JSON object a secret field delivers', () => {
@@ -46,6 +53,15 @@ describe('assertLiveConnection', () => {
   it('names the option and the app when the user name is missing', () => {
     expect(() => assertLiveConnection({ ...live, userName: undefined })).toThrow(/@laioutr-app\/ametras.*"userName"/);
     expect(() => assertLiveConnection({ ...live, userName: '' })).toThrow(/"userName"/);
+  });
+
+  it.each([
+    ['without a scheme', 'gateway.example/moeve'],
+    ['with a scheme fetch cannot call', 'ftp://gateway.example/moeve'],
+    ['with a space inside', 'https://gateway.example/mo eve'],
+    ['with surrounding whitespace', ' https://gateway.example/moeve '],
+  ])('names the option and the app when the endpoint is a URL %s', (_case, endpoint) => {
+    expect(() => assertLiveConnection({ ...live, endpoint })).toThrow(/@laioutr-app\/ametras.*"endpoint".*URL/);
   });
 
   it('asks for nothing under fixtures', () => {

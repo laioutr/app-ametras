@@ -7,6 +7,7 @@ import type { NitroRuntimeHooks } from 'nitropack/types';
 
 const event = { path: '/api/orchestr' } as unknown as H3Event;
 const config = ametrasConfig({
+  defaultStoreKey: 10,
   dialogName: 'Laioutr',
   currency: 'EUR',
   amountsWithDecimalPoint: false,

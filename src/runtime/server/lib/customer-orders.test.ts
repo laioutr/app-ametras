@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, moeveClientOf } from './config';
+import { ametrasConfig } from './config';
 import { orderPositions, ownedOrder, ownedOrderItems, ownedOrders } from './customer-orders';
+import { moeveClientOf } from './moeve-client';
 import { OrderNotFoundError, UnauthenticatedError } from '@laioutr-core/canonical-types/ecommerce';
 import type { AmetrasContext } from './customer-orders';
 
@@ -9,6 +10,7 @@ afterEach(() => {
 });
 
 const config = ametrasConfig({
+  defaultStoreKey: 10,
   dialogName: 'Laioutr',
   currency: 'EUR',
   amountsWithDecimalPoint: false,

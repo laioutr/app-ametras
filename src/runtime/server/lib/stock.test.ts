@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   addWorkingDays,
-  availabilityDateOf,
   availabilityOf,
   deliveryDateOf,
   incomingPositionOf,
@@ -263,23 +262,7 @@ describe('addWorkingDays', () => {
     expect(addWorkingDays(saturday, 0).toISOString()).toBe('2027-01-11T00:00:00.000Z');
   });
 
-  it('is today for no handling days on a working day', () => {
+  it('is today for 0 days on a working day', () => {
     expect(addWorkingDays(friday, 0).toISOString()).toBe('2027-01-08T00:00:00.000Z');
-  });
-});
-
-describe('availabilityDateOf', () => {
-  const monday = new Date('2027-01-11T08:00:00Z');
-
-  it('adds the handling days of the delivery type in working days', () => {
-    expect(availabilityDateOf('S', { S: 3 }, monday)?.toISOString()).toBe('2027-01-14T00:00:00.000Z');
-    expect(availabilityDateOf('S', { S: 5 }, monday)?.toISOString()).toBe('2027-01-18T00:00:00.000Z');
-  });
-
-  it('knows no date without a delivery type or its handling days', () => {
-    expect(availabilityDateOf(undefined, { S: 3 }, monday)).toBeUndefined();
-    expect(availabilityDateOf('P', { S: 3 }, monday)).toBeUndefined();
-    expect(availabilityDateOf('S', undefined, monday)).toBeUndefined();
-    expect(availabilityDateOf('constructor', { S: 3 }, monday)).toBeUndefined();
   });
 });

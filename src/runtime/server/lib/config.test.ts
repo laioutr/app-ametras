@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ametrasConfig, defaultStoreKeyOf, isEnabled, moeveClientOf } from './config';
+import { ametrasConfig, defaultStoreKeyOf, isEnabled } from './config';
 import type { AmetrasConfig } from './config';
 
 const live = () => ({
@@ -43,8 +43,9 @@ describe('ametrasConfig', () => {
     expect(ametrasConfig({ ...live(), gatewayHeaders: '{"x-api-key":"k"}' }).gatewayHeaders).toEqual({ 'x-api-key': 'k' });
   });
 
-  it('runs on fixtures without connection settings', () => {
+  it('runs on fixtures without endpoint, company and user', () => {
     const config = ametrasConfig({
+      defaultStoreKey: 10,
       dialogName: 'Laioutr',
       currency: 'EUR',
       amountsWithDecimalPoint: false,
@@ -63,6 +64,47 @@ describe('ametrasConfig', () => {
     ['a currency that is not ISO 4217', { ...live(), currency: '€' }, /"currency"/],
     ['a company that is not a positive integer', { ...live(), companyId: 1.5 }, /"companyId"/],
     ['gateway headers that are not an object', { ...live(), gatewayHeaders: '["x"]' }, /"gatewayHeaders"/],
+    ['a default store key that is text', { ...live(), defaultStoreKey: '501' }, /"defaultStoreKey"/],
+    ['a default store key that is not a positive integer', { ...live(), defaultStoreKey: 1.5 }, /"defaultStoreKey"/],
+    ['a default store key of 0', { ...live(), defaultStoreKey: 0 }, /"defaultStoreKey"/],
+    ['no default store key while stock is on', { ...live(), defaultStoreKey: undefined }, /"defaultStoreKey".*stock/],
+    [
+      'no default store key while customer cards are on',
+      { ...live(), defaultStoreKey: undefined, features: { stock: false, selectionOrders: false } },
+      /"defaultStoreKey".*customerCard/,
+    ],
+    [
+      'no default store key while selection orders are on',
+      { ...live(), defaultStoreKey: undefined, features: { stock: false, customerCard: false } },
+      /"defaultStoreKey".*selectionOrders/,
+    ],
+    ['code mappings that are not an object', { ...live(), codeMappings: [] }, /"codeMappings"/],
+    ['an unknown code mapping', { ...live(), codeMappings: { salutations: { mr: '1' } } }, /"codeMappings\.salutations"/],
+    ['a salutation map that is not an object', { ...live(), codeMappings: { salutation: ['1'] } }, /"codeMappings\.salutation"/],
+    ['a salutation code that is not text', { ...live(), codeMappings: { salutation: { mr: 1 } } }, /"codeMappings\.salutation\.mr"/],
+    ['a country code that is not text', { ...live(), codeMappings: { country: { DE: null } } }, /"codeMappings\.country\.DE"/],
+    [
+      'a means of payment code that is not text',
+      { ...live(), codeMappings: { meansOfPayment: { paypal: ['PP'] } } },
+      /"codeMappings\.meansOfPayment\.paypal"/,
+    ],
+    [
+      'a delivery code that is not text',
+      { ...live(), codeMappings: { deliveryCode: { pickup: { code: 'Z' } } } },
+      /"codeMappings\.deliveryCode\.pickup"/,
+    ],
+    [
+      'a type-of-delivery key that is not text',
+      { ...live(), codeMappings: { typeOfDeliveryKey: { standard: 1 } } },
+      /"codeMappings\.typeOfDeliveryKey\.standard"/,
+    ],
+    ['position codes that are not an object', { ...live(), codeMappings: { position: '3' } }, /"codeMappings\.position"/],
+    [
+      'a position price code that is not text',
+      { ...live(), codeMappings: { position: { priceCode: 3 } } },
+      /"codeMappings\.position\.priceCode"/,
+    ],
+    ['an unknown position code', { ...live(), codeMappings: { position: { pricecode: '3' } } }, /"codeMappings\.position\.pricecode"/],
     ['stores that are not a list', { ...live(), stores: { key: 1 } }, /"stores"/],
     ['a store without a numeric key', { ...live(), stores: [{ key: '501', name: 'Lager', kind: 'warehouse' }] }, /"stores\[0\]\.key"/],
     ['a store without a name', { ...live(), stores: [{ key: 501, kind: 'warehouse' }] }, /"stores\[0\]\.name"/],
@@ -87,9 +129,6 @@ describe('ametrasConfig', () => {
     ],
     ['order-block codes that are not a list of text', { ...live(), orderBlockCodes: 'K' }, /"orderBlockCodes"/],
     ['an order-block code that is not text', { ...live(), orderBlockCodes: ['K', 1] }, /"orderBlockCodes"/],
-    ['handling days that are not an object', { ...live(), handlingDays: [2] }, /"handlingDays"/],
-    ['handling days that are not whole days', { ...live(), handlingDays: { S: 1.5 } }, /"handlingDays\.S"/],
-    ['negative handling days', { ...live(), handlingDays: { S: -1 } }, /"handlingDays\.S"/],
     ['an unknown outstanding sign', { ...live(), outstandingSign: 'minus' }, /"outstandingSign"/],
     ['an unknown scheduling scope', { ...live(), scheduling: { scope: 'delivery' } }, /"scheduling\.scope"/],
     ['kitchen stores that are not store keys', { ...live(), scheduling: { kitchenStoreKeys: ['503'] } }, /"scheduling\.kitchenStoreKeys"/],
@@ -243,11 +282,6 @@ describe('stock settings', () => {
     expect(ametrasConfig(live()).orderBlockCodes).toEqual(['J']);
     expect(ametrasConfig({ ...live(), orderBlockCodes: ['K', 'V'] }).orderBlockCodes).toEqual(['K', 'V']);
   });
-
-  it('reads the handling days per delivery type', () => {
-    expect(ametrasConfig({ ...live(), handlingDays: { S: 3, P: 0 } }).handlingDays).toEqual({ S: 3, P: 0 });
-    expect(ametrasConfig(live()).handlingDays).toBeUndefined();
-  });
 });
 
 describe('order settings', () => {
@@ -294,6 +328,18 @@ describe('order settings', () => {
       orderDeliveryStatus: { '4': 'on-hold' },
       positionStatus: { '7': 'pending' },
       statusLabels: { '4': 'Goods received' },
+    };
+    expect(ametrasConfig({ ...live(), codeMappings }).codeMappings).toEqual(codeMappings);
+  });
+
+  it('reads the maps the order handover writes MÖVE codes from', () => {
+    const codeMappings = {
+      salutation: { mr: '1' },
+      country: { DE: 'D' },
+      meansOfPayment: { paypal: 'PP' },
+      deliveryCode: { pickup: 'Z' },
+      typeOfDeliveryKey: { standard: '1' },
+      position: { priceCode: '3', planningCode: 'L', code1: 'K' },
     };
     expect(ametrasConfig({ ...live(), codeMappings }).codeMappings).toEqual(codeMappings);
   });
@@ -367,44 +413,13 @@ describe('defaultStoreKeyOf', () => {
   });
 
   it('fails with the app name when no default store is set', () => {
-    const config = ametrasConfig({ ...live(), defaultStoreKey: undefined });
+    const config = ametrasConfig({
+      ...live(),
+      defaultStoreKey: undefined,
+      features: { stock: false, customerCard: false, selectionOrders: false },
+    });
     expect(() => defaultStoreKeyOf(config)).toThrow('@laioutr-app/ametras');
     expect(() => defaultStoreKeyOf(config)).toThrow(/"defaultStoreKey"/);
-  });
-});
-
-describe('moeveClientOf', () => {
-  it('builds a separate client each time, so no session outlives its request', async () => {
-    const fetch = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(
-        async () =>
-          new Response(
-            '<?xml version="1.0"?><S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body>' +
-              '<ns2:fetchSessionIdResponse xmlns:ns2="http://server.soap.moeve.ametras.com/"><fetchSessionId_out>' +
-              '<outputFetchSessionId><companyId>1</companyId><sessionId>S-1</sessionId></outputFetchSessionId>' +
-              '</fetchSessionId_out></ns2:fetchSessionIdResponse>' +
-              '</S:Body></S:Envelope>',
-            { status: 200 }
-          )
-      );
-    const config = ametrasConfig({ ...live(), gatewayHeaders: { 'x-api-key': 'k' } });
-
-    const first = moeveClientOf(config);
-    const second = moeveClientOf(config);
-    expect(first).not.toBe(second);
-
-    await first.sessionId();
-    await second.sessionId();
-    expect(fetch).toHaveBeenCalledTimes(2);
-    const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe('https://gateway.example/moeve');
-    expect((init?.headers as Record<string, string>)['x-api-key']).toBe('k');
-  });
-
-  it('answers from fixtures under the fixtures transport', async () => {
-    const config = ametrasConfig({ ...live(), transport: 'fixtures' });
-    await expect(moeveClientOf(config).echo('ping')).resolves.toBe('fixtures');
   });
 });
 

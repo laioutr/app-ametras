@@ -1,5 +1,5 @@
-import { moeveClientOf } from './config';
 import { customerNumberFor } from './customer';
+import { moeveClientOf } from './moeve-client';
 import type { AmetrasConfig } from './config';
 import type { H3Event } from 'h3';
 import type { NitroApp } from 'nitropack/types';

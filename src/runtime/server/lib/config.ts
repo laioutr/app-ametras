@@ -17,10 +17,9 @@ import type {
   OutstandingSign,
   StoreAddress,
 } from '../../shared/config';
-import type { MoeveClient } from '../moeve';
-import { name } from '../../../../package.json';
 import {
   AMETRAS_FEATURES,
+  APP_NAME,
   assertLiveConnection,
   CUSTOMER_CARD_MEDIA,
   CUSTOMER_CARD_OPERATIONS,
@@ -37,7 +36,7 @@ import {
   STORE_KINDS,
 } from '../../shared/config';
 import { WELL_KNOWN_COUPON_STATUSES } from '../../shared/tokens/coupon';
-import { createMoeveClient, isInputField, isMoeveOperation } from '../moeve';
+import { isInputField, isMoeveOperation } from '../moeve/input-fields';
 
 /** The app's settings as the server reads them: validated, with secrets parsed, and frozen so no request can change them for the next. */
 export interface AmetrasConfig {
@@ -54,7 +53,6 @@ export interface AmetrasConfig {
   readonly codeMappings?: DeepReadonly<AmetrasCodeMappings>;
   readonly stores?: readonly DeepReadonly<AmetrasStore>[];
   readonly orderBlockCodes: readonly string[];
-  readonly handlingDays?: Readonly<Record<string, number>>;
   readonly outstandingSign: OutstandingSign;
   readonly scheduling: DeepReadonly<Required<AmetrasSchedulingOptions>>;
   readonly customerCard: Readonly<Required<AmetrasCustomerCardOptions>>;
@@ -74,7 +72,7 @@ export interface AmetrasConfig {
 
 type DeepReadonly<T> = { readonly [K in keyof T]: T[K] extends object ? DeepReadonly<T[K]> : T[K] };
 
-const configError = (message: string) => new Error(`${name}: ${message}`);
+const configError = (message: string) => new Error(`${APP_NAME}: ${message}`);
 
 const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === 'object') {
@@ -190,22 +188,55 @@ const readDayTimes = (value: unknown): Record<string, AmetrasDayTime> | undefine
   return value as Record<string, AmetrasDayTime>;
 };
 
+const POSITION_CODES = ['priceCode', 'planningCode', 'code1'] as const;
+
+const readPositionCodes = (value: unknown): AmetrasCodeMappings['position'] => {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) {
+    throw configError(
+      'the option "codeMappings.position" must be an object, such as {"priceCode": "3", "planningCode": "L", "code1": "K"}.'
+    );
+  }
+  for (const [code, mapped] of Object.entries(value)) {
+    if (!POSITION_CODES.includes(code as (typeof POSITION_CODES)[number])) {
+      throw configError(`the option "codeMappings.position.${code}" names no position code; codes are ${POSITION_CODES.join(', ')}.`);
+    }
+    if (typeof mapped !== 'string') throw configError(`the option "codeMappings.position.${code}" must be text.`);
+  }
+  return value as AmetrasCodeMappings['position'];
+};
+
+const CODE_MAPPINGS = {
+  salutation: (value: unknown) => readCodeMap(value, 'salutation'),
+  country: (value: unknown) => readCodeMap(value, 'country'),
+  meansOfPayment: (value: unknown) => readCodeMap(value, 'meansOfPayment'),
+  deliveryCode: (value: unknown) => readCodeMap(value, 'deliveryCode'),
+  typeOfDeliveryKey: (value: unknown) => readCodeMap(value, 'typeOfDeliveryKey'),
+  position: readPositionCodes,
+  orderStatus: (value: unknown) => readCodeMap(value, 'orderStatus', WELL_KNOWN_ORDER_STATUSES),
+  orderDeliveryStatus: (value: unknown) => readCodeMap(value, 'orderDeliveryStatus', WELL_KNOWN_DELIVERY_STATUSES),
+  positionStatus: (value: unknown) => readCodeMap(value, 'positionStatus', WELL_KNOWN_DELIVERY_STATUSES),
+  statusLabels: (value: unknown) => readCodeMap(value, 'statusLabels'),
+  dayTime: readDayTimes,
+  couponType: (value: unknown) => readCodeMap(value, 'couponType'),
+  couponStatus: (value: unknown) => readCodeMap(value, 'couponStatus', WELL_KNOWN_COUPON_STATUSES),
+} satisfies Record<keyof AmetrasCodeMappings, (value: unknown) => unknown>;
+
+// A misspelt map name would otherwise leave its codes unread, and the handover would refuse every order for a code it lacks.
 const readCodeMappings = (value: unknown): AmetrasCodeMappings | undefined => {
   if (value === undefined || value === null) return undefined;
   if (!isRecord(value)) throw configError('the option "codeMappings" must be an object.');
-  const statusMaps = {
-    orderStatus: readCodeMap(value.orderStatus, 'orderStatus', WELL_KNOWN_ORDER_STATUSES),
-    orderDeliveryStatus: readCodeMap(value.orderDeliveryStatus, 'orderDeliveryStatus', WELL_KNOWN_DELIVERY_STATUSES),
-    positionStatus: readCodeMap(value.positionStatus, 'positionStatus', WELL_KNOWN_DELIVERY_STATUSES),
-    statusLabels: readCodeMap(value.statusLabels, 'statusLabels'),
-    dayTime: readDayTimes(value.dayTime),
-    couponType: readCodeMap(value.couponType, 'couponType'),
-    couponStatus: readCodeMap(value.couponStatus, 'couponStatus', WELL_KNOWN_COUPON_STATUSES),
-  };
-  return {
-    ...value,
-    ...Object.fromEntries(Object.entries(statusMaps).filter(([, map]) => map !== undefined)),
-  } as AmetrasCodeMappings;
+  const mappings: Record<string, unknown> = {};
+  for (const [option, map] of Object.entries(value)) {
+    if (!Object.hasOwn(CODE_MAPPINGS, option)) {
+      throw configError(
+        `the option "codeMappings.${option}" names no code mapping; mappings are ${Object.keys(CODE_MAPPINGS).join(', ')}.`
+      );
+    }
+    const read = CODE_MAPPINGS[option as keyof AmetrasCodeMappings](map);
+    if (read !== undefined) mappings[option] = read;
+  }
+  return mappings as AmetrasCodeMappings;
 };
 
 const readOutstandingSign = (value: unknown): OutstandingSign => {
@@ -323,16 +354,6 @@ const readOrderBlockCodes = (value: unknown): string[] => {
   return value.map((code: string) => code.trim());
 };
 
-const readHandlingDays = (value: unknown): Record<string, number> | undefined => {
-  if (value === undefined || value === null) return undefined;
-  if (!isRecord(value)) throw configError('the option "handlingDays" must be an object of MÖVE delivery type to working days.');
-  for (const [deliveryType, days] of Object.entries(value)) {
-    if (!isWholeCount(days))
-      throw configError(`the option "handlingDays.${deliveryType}" must be a whole number of working days, 0 or more.`);
-  }
-  return { ...(value as Record<string, number>) };
-};
-
 // The handover checks these fields against the order, so a name MÖVE's input does not have would never be checked.
 const readMandatoryFields = (value: unknown): Record<string, string[]> | undefined => {
   if (value === undefined || value === null) return undefined;
@@ -408,6 +429,17 @@ const readPickupDispatch = (value: unknown): AmetrasDispatch => {
   return { code: value.code.trim(), number: value.number };
 };
 
+const readDefaultStoreKey = (value: unknown): number | undefined => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw configError('the option "defaultStoreKey" must be the MÖVE store key, a positive integer.');
+  }
+  return value;
+};
+
+/** Features that ask MÖVE about a store: stock is read from it, cards are issued at it, and a selection without a store falls back to it. */
+const NEEDS_DEFAULT_STORE: readonly AmetrasFeature[] = ['stock', 'customerCard', 'selectionOrders'];
+
 const read = (raw: unknown): AmetrasConfig => {
   if (!raw || typeof raw !== 'object') throw configError('the runtime config "ametras" is missing; is the module installed?');
   const options = raw as Record<string, unknown>;
@@ -426,7 +458,7 @@ const read = (raw: unknown): AmetrasConfig => {
 
   const endpoint = typeof options.endpoint === 'string' ? options.endpoint : '';
   const userName = typeof options.userName === 'string' ? options.userName : '';
-  assertLiveConnection({ appName: name, transport, endpoint, companyId, userName, isBuilderPrepare: false });
+  assertLiveConnection({ appName: APP_NAME, transport, endpoint, companyId, userName, isBuilderPrepare: false });
 
   let gatewayHeaders: Record<string, string> | undefined;
   try {
@@ -435,21 +467,29 @@ const read = (raw: unknown): AmetrasConfig => {
     throw configError((error as Error).message);
   }
 
+  const features = readFeatures(copyOf(options.features));
+  const defaultStoreKey = readDefaultStoreKey(options.defaultStoreKey);
+  const needingStore = NEEDS_DEFAULT_STORE.filter((feature) => features?.[feature] !== false);
+  if (defaultStoreKey === undefined && needingStore.length) {
+    throw configError(
+      `the option "defaultStoreKey" must be set while ${needingStore.join(', ')} ${needingStore.length === 1 ? 'is' : 'are'} on; set it or switch ${needingStore.length === 1 ? 'that feature' : 'those features'} off.`
+    );
+  }
+
   return deepFreeze({
     endpoint,
     companyId: companyId ?? 0,
     dialogName,
     userName,
-    defaultStoreKey: typeof options.defaultStoreKey === 'number' ? options.defaultStoreKey : undefined,
+    defaultStoreKey,
     currency,
     amountsWithDecimalPoint: options.amountsWithDecimalPoint === true,
     gatewayHeaders,
-    features: readFeatures(copyOf(options.features)),
+    features,
     mandatoryFields: readMandatoryFields(copyOf(options.mandatoryFields)),
     codeMappings: readCodeMappings(copyOf(options.codeMappings)),
     stores: readStores(copyOf(options.stores)),
     orderBlockCodes: readOrderBlockCodes(copyOf(options.orderBlockCodes)),
-    handlingDays: readHandlingDays(copyOf(options.handlingDays)),
     outstandingSign: readOutstandingSign(options.outstandingSign),
     scheduling: readScheduling(copyOf(options.scheduling)),
     customerCard: readCustomerCard(copyOf(options.customerCard)),
@@ -502,7 +542,7 @@ export const ametrasConfig = (raw: unknown): AmetrasConfig => {
   return config;
 };
 
-/** The store MÖVE reads stock from and books a new customer card to; the Cockpit marks it required, but a config file can still leave it out. */
+/** The store MÖVE reads stock from and books a new customer card to; set whenever a feature that needs it is on. */
 export const defaultStoreKeyOf = (config: AmetrasConfig): number => {
   if (config.defaultStoreKey === undefined) {
     throw configError('the option "defaultStoreKey" must be set to read stock from MÖVE and to issue customer cards.');
@@ -520,18 +560,3 @@ export const isEnabled = (config: AmetrasConfig, feature: AmetrasFeature): boole
   const flag: unknown = config.features?.[feature];
   return OFF_BY_DEFAULT.has(feature) ? flag === true : flag !== false;
 };
-
-/**
- * A new client per request: the client keeps the MÖVE session it signed in with, and a fresh one per request means an
- * expired session never outlives the request that met it.
- */
-export const moeveClientOf = (config: AmetrasConfig): MoeveClient =>
-  createMoeveClient({
-    endpoint: config.endpoint,
-    companyId: config.companyId,
-    dialogName: config.dialogName,
-    userName: config.userName,
-    headers: config.gatewayHeaders && { ...config.gatewayHeaders },
-    timeoutMs: config.timeoutMs,
-    transport: config.transport,
-  });

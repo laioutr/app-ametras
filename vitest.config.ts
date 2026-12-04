@@ -10,8 +10,8 @@ export default defineConfig({
           exclude: [...configDefaults.exclude],
         },
       },
-      // A full Nuxt build of the fixture; kept apart so the pure suites stay fast.
-      { test: { name: 'e2e', include: ['test/basic.test.ts'] } },
+      // Suites that boot Nuxt; kept apart so the pure suites stay fast.
+      { test: { name: 'e2e', include: ['test/**/*.test.ts'] } },
     ],
   },
 });
