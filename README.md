@@ -33,8 +33,8 @@ The module refuses to start without a gateway URL, a company id and a user name.
 request that only reads, so the app has no connection test.
 
 **Retailer setup.** Everything that differs from one retailer's MÖVE to the next is a JSON value, except the choice
-`outstandingSign`. Each field below is optional, and the Cockpit shows its expected shape beside it. A value of the
-wrong shape is refused with an error that names the option, on the first request that reads the settings.
+`outstandingSign`. Each field below is optional, and the Cockpit shows its expected shape beside it. The settings are validated when the
+server starts, and a value of the wrong shape stops it with an error that names the option.
 
 | Field                       | JSON shape                                                                                                                                          | What it does                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
