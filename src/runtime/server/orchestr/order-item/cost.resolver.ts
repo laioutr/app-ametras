@@ -9,6 +9,8 @@ export default defineAmetrasComponentResolver({
   entityType: 'OrderItem',
   label: 'Ametras MÖVE order item prices',
   provides: [OrderItemCost],
+  // Below the default, so a commerce app installed beside this one keeps the orders unless the project picks MÖVE.
+  order: -10,
   resolve: async ({ entityIds, context, $entity }) => {
     const { ametras } = context;
     const { config } = ametras;

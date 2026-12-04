@@ -7,6 +7,8 @@ import { defineAmetrasLink } from '../../middleware/defineAmetras';
 
 export default defineAmetrasLink({
   implements: OrderItemsLink,
+  // Below the default, so a commerce app installed beside this one keeps the orders unless the project picks MÖVE.
+  order: -10,
   run: async ({ entityIds, context }) => {
     const { ametras } = context;
     if (!isEnabled(ametras.config, 'orders')) return { links: [] };

@@ -9,6 +9,8 @@ export default defineAmetrasComponentResolver({
   entityType: 'ProductVariant',
   label: 'Ametras MÖVE live stock',
   provides: [ProductVariantAvailability],
+  // Below the default, so a commerce app installed beside this one keeps availability unless the project picks MÖVE.
+  order: -10,
   cache: { ttl: '30s' },
   resolve: async ({ entityIds, context, $entity }) => {
     const { moeve, config } = context.ametras;
