@@ -22,19 +22,27 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 | Gateway URL, Company id       | Where MÖVE answers and the company the storefront trades under. Required.                   |
 | User name                     | The MÖVE user the session request signs in as. Required.                                    |
 | Dialog name                   | The name MÖVE records on every request. Defaults to `Laioutr`.                              |
-| Default store key             | The MÖVE store a request without a store of its own is booked to. Required.                 |
+| Default store key             | The MÖVE store a request without a store of its own is booked to. See below.                |
 | Currency                      | ISO 4217 code of every amount. Defaults to `EUR`.                                           |
 | Amounts carry a decimal point | For a MÖVE that writes 19.99 where others write 1999.                                       |
 | Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires: `{"x-api-key": "…"}`. |
 | Timeout in milliseconds       | Defaults to 8000.                                                                           |
 
-The module refuses to start without a gateway URL, a company id and a user name. The `transport` module option set to
-`fixtures` answers from synthetic data and is meant for development only; the playground uses it. MÖVE offers no
-request that only reads, so the app has no connection test.
+The build stops without a gateway URL, a company id and a user name, and on a gateway URL that is not an http or https
+URL or holds a space. It also stops without a default store key while `stock`, `customerCard` or `selectionOrders` is
+on: stock is read from that store, cards are issued at it, and a selection order without a store falls back to it.
+MÖVE offers no request that only reads, so the app has no connection test.
+
+Gateway headers are the only credentials the app sends. A gateway that requires a client certificate (mTLS) is not
+supported in this release.
+
+The `transport` module option set to `fixtures` answers from synthetic data and is meant for development only; the
+playground uses it. It is not a Cockpit setting: the manifest leaves it out, so only a project's `nuxt.config` sets it.
 
 **Retailer setup.** Everything that differs from one retailer's MÖVE to the next is a JSON value, except the choice
-`outstandingSign`. Each field below is optional, and the Cockpit shows its expected shape beside it. The settings are validated when the
-server starts, and a value of the wrong shape stops it with an error that names the option.
+`outstandingSign`. Each field below is optional, and the Cockpit shows its expected shape beside it. The settings are
+validated when the project builds and again when the server starts, and a value of the wrong shape, or a feature or
+code mapping the app does not know, stops either with an error that names the option and the key.
 
 | Field                       | JSON shape                                                                                                                                          | What it does                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +51,6 @@ server starts, and a value of the wrong shape stops it with an error that names 
 | `codeMappings`              | object of maps, see below                                                                                                                           | Laioutr identifiers to the retailer's MÖVE codes, and MÖVE codes to statuses and labels.                                                       |
 | `stores`                    | `[{ "key", "name", "kind", "storehouseLocationCode", "safetyStock", "dispatchKeys", "dispatchCode", "dispatchNumber", "address", "openingHours" }]` | The retailer's warehouses and showrooms by MÖVE store key. Once set, only their stock counts.                                                  |
 | `orderBlockCodes`           | `["J"]`                                                                                                                                             | MÖVE order-block values that mean an article cannot be ordered. Default `["J"]`.                                                               |
-| `handlingDays`              | `{ "<delivery type>": <working days> }`                                                                                                             | Working days, Monday to Friday, from stock to dispatch.                                                                                        |
 | `outstandingSign`           | `"negative"` or `"positive"`                                                                                                                        | Which sign of an order's bottom line means the customer still owes it. Default `negative`.                                                     |
 | `scheduling`                | `{ "scope", "kitchenStoreKeys", "skipSupplierNumbers", "skipAssetCodes", "excludeDeliveryBlocked", "excludeBooked" }`                               | Which positions must be ready before an appointment can be booked.                                                                             |
 | `customerCard`              | `{ "createOperation", "medium", "origin" }`                                                                                                         | The operation, medium and origin a new customer card is issued with.                                                                           |
@@ -57,6 +64,9 @@ server starts, and a value of the wrong shape stops it with an error that names 
 | `paymentReferences`         | `{ "<means of payment>": { "prefix", "lastChars" } }`                                                                                               | How a payment provider's transaction reference is written into MÖVE; `lastChars` keeps only the last characters, `prefix` goes before them.    |
 | `pickupDispatch`            | `{ "code": "L", "number": 1 }`                                                                                                                      | The place of dispatch of an order collected by the customer, unless its store sets `dispatchCode` and `dispatchNumber`. Default `L` and 1.     |
 | `typeOfInformation`         | text, default `"1"`                                                                                                                                 | The type of information MÖVE records on a sales contract the storefront hands over.                                                            |
+
+MÖVE stores 25 characters of a payment reference, the prefix included; the handover refuses an order whose reference is
+longer once its `paymentReferences` rule is applied.
 
 `features` has one switch per feature. Each is on unless set to `false`, except `newsletter`, which is off until set to
 `true`. `codeMappings` takes the maps `salutation`, `country`, `meansOfPayment`, `deliveryCode` and `typeOfDeliveryKey`,
@@ -108,7 +118,6 @@ key is a Cockpit field; the JSON fields take the value as written.
     { "key": 502, "name": "Showroom", "kind": "showroom" }
   ],
   "orderBlockCodes": ["J"],
-  "handlingDays": { "S": 2, "P": 5 },
   "outstandingSign": "negative",
   "scheduling": { "scope": "partialDelivery", "kitchenStoreKeys": [503], "skipAssetCodes": ["T"] },
   "appointments": { "maxDateRequests": 6, "defaultDayTimeCode": "G" },
@@ -167,6 +176,22 @@ at a time. Variant ids are MÖVE article ids, see [Variant ids](#variant-ids); a
 A variant is in stock while any is available, even under an order block. Without stock it is on backorder, since it
 can be ordered from the supplier, unless one of the `orderBlockCodes` forbids ordering; then it is out of stock.
 
+`ProductVariant.availability` is canonical, and a commerce app such as the Shopware app resolves it too. This app's
+resolver registers with `order: -10`, below the default, so the commerce app keeps availability; a project that wants
+MÖVE's live stock picks it in `laioutrrc.json` under `config.orchestr.providers`:
+
+```json
+{
+  "config": {
+    "orchestr": { "providers": { "entities": { "ProductVariant": { "components": { "availability": "@laioutr-app/ametras" } } } } }
+  }
+}
+```
+
+Without that line, the higher order decides while the project configures no provider at all; once it configures one
+for any entity, a variant takes the availability of the app whose query produced it. The stock levels and the
+`ametras…` components come from this app alone and need no setting.
+
 ## Orders
 
 With the `orders` feature on (the default), a signed-in customer sees their MÖVE sales contracts. The project's identity
@@ -183,6 +208,15 @@ is not found. Nothing is cached: the data belongs to one visitor.
 | `ecommerce/order/items` → `OrderItem.base`, `cost`, `fulfillment` | The positions, id `<order id>-<position number>`; a kitchen order lists none                    |
 | `OrderItem.ametrasScheduling`                                     | Whether a delivery or pickup can be booked, booked dates and how exact the expected date is     |
 | `ecommerce/order-item/product-variant`                            | The variant of an article position, id `NNNNNNN-NN`                                             |
+
+The order tokens are canonical, and a commerce app such as the Shopware app implements them too. This app's order
+queries and links, and its resolvers of the canonical `Order` and `OrderItem` components, register with `order: -10`,
+below the default, so the commerce app keeps the project's orders; a project that shows MÖVE's orders picks it under
+`config.orchestr.providers`:
+
+```json
+{ "config": { "orchestr": { "providers": { "entities": { "Order": "@laioutr-app/ametras", "OrderItem": "@laioutr-app/ametras" } } } } }
+```
 
 `codeMappings.orderStatus`, `orderDeliveryStatus` and `positionStatus` replace the documented status meanings, and
 `codeMappings.statusLabels` supplies the label an order shows; without one, none is shown. A position status 7 reads as
@@ -296,11 +330,10 @@ The appointment, customer card, coupon, selection order, address lookup and news
 
 ## Order handover
 
-The app can write a placed storefront order into MÖVE as a sales contract, through `submitOrder` in
-`src/runtime/server/moeve/handover.ts`. **Nothing calls it yet.** The app registers no action or route for it, and it is
-not exported from the package: what triggers a handover, and the store that keeps its state, are the caller's to
-supply. `submitOrder(moeve, order, store, settings)` takes the order, a `HandoverStore` of two methods,
-`get(key)` and `set(key, state)`, and the app's validated settings, and answers `{ salesContractNumber, resumed }`.
+The app carries the handover that writes a placed storefront order into MÖVE as a sales contract. It is built and
+tested, but **a project cannot call it yet**: the package exports no handover function, action or route, because what
+triggers a handover and where its state is kept come in a later release. This section describes how it behaves. Its
+state store has two methods, `get(key)` and `set(key, state)`, and a handover answers the sales contract number.
 
 MÖVE has no transaction, so the handover writes in this order and records its progress after each step:
 
@@ -328,6 +361,8 @@ total, or with a deposit lie between the deposit and the total.
 
 **Positions** MÖVE refuses for stock or article reasons (codes 7030 and 7013) do not stop the others: all refusals are
 reported together once every position has been tried, and the retry creates only the positions MÖVE does not hold yet.
+The order stops there, before the means of payment; see
+[A refused position or head check](#a-refused-position-or-head-check).
 
 ### When a write fails
 
@@ -358,6 +393,36 @@ in MÖVE for the record the message names, then edits the stored state of the or
 
 Removing the mark without recording what MÖVE holds writes the record a second time.
 
+### A refused position or head check
+
+A position MÖVE refuses with 7030 (stock could not be debited) or 7013 (article missing) leaves the state at
+`step: "positions"`, with the refusals in `failedPositions` (`positionNumber`, `variantId`, `code`). A retry tries only
+the positions MÖVE does not hold yet, so it goes through once MÖVE can book them, for example after stock arrives. The
+state's `orderHash` refuses a retry with a changed order, so a corrected order cannot finish the same handover. A head
+check MÖVE refuses leaves the state at `step: "check"`, and a retry runs the check again.
+
+When a retry cannot succeed, an operator takes one of two ways out:
+
+- **Complete the order in MÖVE.** Book the missing positions on the sales contract, set its means of payment and run
+  its check there. Then set the state's `step` to `done`, keep `salesContractNumber` and `typeOfSalesContract` naming
+  that contract, and remove `failedPositions`. A retry answers that contract without calling MÖVE. The vouchers the order
+  sells are not issued, since the handover issues them only after its check: the operator issues them in MÖVE by hand.
+- **Start over under a new number.** Cancel the sales contract `salesContractNumber` in MÖVE, delete the order's state
+  under its key, and hand over the corrected order under a new `externalOrderNumber`. To book it to the customer the first
+  run created, give it `customer: { "kind": "existing", "customerNumber": … }` with the state's `customerNumber`. That
+  handover issues the vouchers the corrected order sells once its check passes; the first run issued none.
+
+## Using the tokens in a project
+
+`@laioutr-app/ametras/runtime` exports the `ametras/…` action tokens, the app's own component and link tokens (such as
+`OrderAmetrasDetails`, `OrderItemAmetrasScheduling` and `ProductVariantStockLevelsLink`), and its errors for
+`instanceof` checks: `AmetrasFeatureDisabledError`, `NotSchedulableError` and `NewsletterEmailUnknownError`.
+Canonical tokens and errors, `OrderNotFoundError` among them, come from `@laioutr-core/canonical-types`.
+
+```ts
+import { AppointmentBookDeliveryAction, NotSchedulableError } from '@laioutr-app/ametras/runtime';
+```
+
 ## Development
 
 Requires Node.js 22.13 or newer and pnpm 10 or newer. The committed `.npmrc` maps the Laioutr scopes to
@@ -387,8 +452,8 @@ hand in `src/runtime/server/moeve/documented-operations.ts`; check them against 
 
 ## Publishing
 
-Releases run through [changesets](https://github.com/changesets/changesets) and publish to npmjs.org
-with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so CI needs no npm token and
+Releases run through [changesets](https://github.com/changesets/changesets) and publish to npm.laioutr.cloud,
+where the committed `.npmrc` maps the `@laioutr-app` scope, with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so CI needs no npm token and
 every release carries provenance.
 
 Day to day: run `pnpm changeset` to describe your change and merge it. The release workflow opens a

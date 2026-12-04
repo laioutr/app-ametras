@@ -142,9 +142,14 @@ round trip on the product page.
 positions (listed and catalogue), means of payment, then the optional `CheckSalesContractHead`. MÖVE has no
 transaction, so:
 
-- the external order number goes into the documented field and is the idempotency key; a retry first checks with
-  `CheckSalesContractHead`/`FetchSalesContractHead` whether the order already exists;
+- the external order number goes into the documented field and keys the handover's stored state, which also holds a
+  hash of the order, so a retry with a changed order is refused;
 - each step's result is persisted so a retry resumes rather than restarts;
+- MÖVE offers no reliable way to ask whether a write already happened, so the handover does not check before a retry.
+  Before each call MÖVE cannot detect a second time (customer, head, delivery address, means of payment, coupon) it
+  stores an in-flight mark. The mark is cleared only when MÖVE refused in an answer that could carry output and carried
+  none, which shows nothing was written. Every other failure keeps it, and the next retry stops until a person
+  reconciles the record in MÖVE with the stored state;
 - a handover that fails after its retries is reported, never dropped.
 
 Cancellation and returns have no function in the documentation.
@@ -160,7 +165,7 @@ from Checkoutr) is settled with Checkoutr's contract.
 | --- | --- |
 | `endpoint` (eMOEVE URL), `artikelmanagerEndpoint` | text |
 | `companyId`, `dialogName`, `defaultStoreKey` | number, text, number |
-| gateway credentials (header or mTLS) | secret |
+| gateway credentials (headers; mTLS is not supported in the first release) | secret |
 | `amountsWithDecimalPoint` | checkbox |
 | `features` (which function groups the retailer licenses) | json |
 | `mandatoryFields` per function | json |
@@ -184,7 +189,7 @@ it hard-codes is a setting here, so that retailer reaches the same behaviour thr
 | Head delivery week from the largest lead time | `items[].leadTimeDays` (input), computed |
 | Per-store safety stock, warehouse/showroom letter | `stores[].safetyStock`, `stores[].storehouseLocationCode`, `stores[].kind` |
 | Order-block codes K/V | `orderBlockCodes` |
-| Handling time per delivery type | `handlingDays` |
+| Handling time per delivery type | not carried over: MÖVE's live stock names no delivery type to apply it to |
 | Order and position status mapping and labels | `codeMappings.orderStatus/positionStatus/statusLabels` |
 | Sign of the open amount | `outstandingSign` |
 | Kitchen stores, internal suppliers, skipped asset code T | `scheduling.kitchenStoreKeys/skipSupplierNumbers/skipAssetCodes` |
