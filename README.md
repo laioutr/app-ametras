@@ -17,34 +17,144 @@ It holds no UI: it provides the data layer, and sections and blocks of other app
 
 **Connection**
 
-| Setting                       | Meaning                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| Gateway URL, Company id       | Where MÖVE answers and the company the storefront trades under. Required.   |
-| Dialog name                   | The name MÖVE records on every request. Defaults to `Laioutr`.              |
-| Default store key             | The MÖVE store a request without a store of its own is booked to. Required. |
-| Currency                      | ISO 4217 code of every amount. Defaults to `EUR`.                           |
-| Amounts carry a decimal point | For a MÖVE that writes 19.99 where others write 1999.                       |
-| Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires.       |
-| Timeout in milliseconds       | Defaults to 8000.                                                           |
+| Setting                       | Meaning                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| Gateway URL, Company id       | Where MÖVE answers and the company the storefront trades under. Required.                   |
+| User name                     | The MÖVE user the session request signs in as. Required.                                    |
+| Dialog name                   | The name MÖVE records on every request. Defaults to `Laioutr`.                              |
+| Default store key             | The MÖVE store a request without a store of its own is booked to. Required.                 |
+| Currency                      | ISO 4217 code of every amount. Defaults to `EUR`.                                           |
+| Amounts carry a decimal point | For a MÖVE that writes 19.99 where others write 1999.                                       |
+| Gateway headers               | Secret. A JSON object of headers a gateway in front of MÖVE requires: `{"x-api-key": "…"}`. |
+| Timeout in milliseconds       | Defaults to 8000.                                                                           |
 
-**Retailer setup**, each a JSON value except the choice `outstandingSign`: `features` (switch MÖVE features on or off; each is on unless set to `false`, except the newsletter, which is off until set to `true`), `mandatoryFields`
-(fields an operation insists on), `codeMappings` (Laioutr identifiers to the retailer's MÖVE codes), `stores`
-(warehouses and showrooms by MÖVE store key, with their storehouse letter and safety stock), `orderBlockCodes`
-(MÖVE order-block values that mean "cannot be ordered", default `["J"]`), `handlingDays` (working days from stock
-to dispatch per delivery type), `outstandingSign` (which sign of an order's bottom line is still open, default
-`negative`), `scheduling` (which positions must be ready before an appointment can be booked), `customerCard` (the
-operation, medium and origin a new customer card is issued with) and `appointments` (how often a request for delivery
-dates may ask MÖVE, and the default day-time code), `addressLookup` (the country an address lookup searches by
-default) and `newsletter` (the value of MÖVE's newsletter flag and the channels a subscription sets). The Cockpit shows
-the expected shape beside each field.
+The module refuses to start without a gateway URL, a company id and a user name. The `transport` module option set to
+`fixtures` answers from synthetic data and is meant for development only; the playground uses it. MÖVE offers no
+request that only reads, so the app has no connection test.
 
-The module refuses to start without a gateway URL and a company id. The `transport` module option set to
-`fixtures` answers from synthetic data and is meant for development only; the playground uses it.
+**Retailer setup.** Everything that differs from one retailer's MÖVE to the next is a JSON value, except the choice
+`outstandingSign`. Each field below is optional, and the Cockpit shows its expected shape beside it. A value of the
+wrong shape is refused with an error that names the option, on the first request that reads the settings.
+
+| Field                       | JSON shape                                                                                                                                          | What it does                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features`                  | `{ "<feature>": true \| false }`                                                                                                                    | Switches `stock`, `orders`, `appointments`, `customerCard`, `coupons`, `selectionOrders`, `addressLookup` and `newsletter`. See below.         |
+| `mandatoryFields`           | `{ "<operation>": ["<field>", …] }`                                                                                                                 | Input fields of a MÖVE operation the order handover must fill; a field inside a structure is joined by a dot, such as `customer.dateOfBirth`.  |
+| `codeMappings`              | object of maps, see below                                                                                                                           | Laioutr identifiers to the retailer's MÖVE codes, and MÖVE codes to statuses and labels.                                                       |
+| `stores`                    | `[{ "key", "name", "kind", "storehouseLocationCode", "safetyStock", "dispatchKeys", "dispatchCode", "dispatchNumber", "address", "openingHours" }]` | The retailer's warehouses and showrooms by MÖVE store key. Once set, only their stock counts.                                                  |
+| `orderBlockCodes`           | `["J"]`                                                                                                                                             | MÖVE order-block values that mean an article cannot be ordered. Default `["J"]`.                                                               |
+| `handlingDays`              | `{ "<delivery type>": <working days> }`                                                                                                             | Working days, Monday to Friday, from stock to dispatch.                                                                                        |
+| `outstandingSign`           | `"negative"` or `"positive"`                                                                                                                        | Which sign of an order's bottom line means the customer still owes it. Default `negative`.                                                     |
+| `scheduling`                | `{ "scope", "kitchenStoreKeys", "skipSupplierNumbers", "skipAssetCodes", "excludeDeliveryBlocked", "excludeBooked" }`                               | Which positions must be ready before an appointment can be booked.                                                                             |
+| `customerCard`              | `{ "createOperation", "medium", "origin" }`                                                                                                         | The operation, medium and origin a new customer card is issued with.                                                                           |
+| `appointments`              | `{ "maxDateRequests", "defaultDayTimeCode" }`                                                                                                       | How often a request for delivery dates may ask MÖVE (default 6), and the day-time code a delivery is booked with when the customer names none. |
+| `addressLookup`             | `{ "defaultCountry": "DE" }`                                                                                                                        | The country an address lookup searches by default, a key of `codeMappings.country`.                                                            |
+| `newsletter`                | `{ "flag": "J", "channels": ["EM"] }`                                                                                                               | The value of MÖVE's newsletter flag and up to ten channel codes of one or two characters a subscription sets.                                  |
+| `shippingCostArticles`      | `{ "<shipping method>": "NNNNNNN-NN" }`                                                                                                             | The article each shipping method's costs are booked as. See [Order handover](#order-handover).                                                 |
+| `shippingPriceCode`         | text, default `"1"`                                                                                                                                 | The price code of the shipping-cost position.                                                                                                  |
+| `priceCodeByShippingMethod` | `{ "<shipping method>": "<price code>" }`                                                                                                           | The price code an order's positions are booked with, in place of `codeMappings.position.priceCode`.                                            |
+| `discountArticle`           | `"NNNNNNN-NN"`                                                                                                                                      | The article promotion and credit lines are booked as. Without it an order with such a line is refused.                                         |
+| `paymentReferences`         | `{ "<means of payment>": { "prefix", "lastChars" } }`                                                                                               | How a payment provider's transaction reference is written into MÖVE; `lastChars` keeps only the last characters, `prefix` goes before them.    |
+| `pickupDispatch`            | `{ "code": "L", "number": 1 }`                                                                                                                      | The place of dispatch of an order collected by the customer, unless its store sets `dispatchCode` and `dispatchNumber`. Default `L` and 1.     |
+| `typeOfInformation`         | text, default `"1"`                                                                                                                                 | The type of information MÖVE records on a sales contract the storefront hands over.                                                            |
+
+`features` has one switch per feature. Each is on unless set to `false`, except `newsletter`, which is off until set to
+`true`. `codeMappings` takes the maps `salutation`, `country`, `meansOfPayment`, `deliveryCode` and `typeOfDeliveryKey`,
+each of identifier to code, and `position` with `priceCode`, `planningCode` and `code1`. Running the other way, from a
+MÖVE code to a value, are `orderStatus`, `orderDeliveryStatus`, `positionStatus`, `statusLabels`, `dayTime`,
+`couponType` and `couponStatus`; they are described where they apply below.
+
+### Example: one retailer's settings
+
+Invented values for a retailer with a central warehouse, one showroom and PayPal and Klarna as payment providers. Each
+key is a Cockpit field; the JSON fields take the value as written.
+
+```json
+{
+  "endpoint": "https://moeve.example.com/gateway",
+  "companyId": 1,
+  "userName": "storefront",
+  "dialogName": "Laioutr",
+  "defaultStoreKey": 501,
+  "currency": "EUR",
+  "amountsWithDecimalPoint": false,
+  "gatewayHeaders": "{\"x-api-key\": \"<secret>\"}",
+  "timeoutMs": 8000,
+  "features": { "stock": true, "orders": true, "appointments": true, "coupons": true, "newsletter": false },
+  "mandatoryFields": { "createCustomer": ["customer.dateOfBirth"] },
+  "codeMappings": {
+    "salutation": { "mr": "1", "ms": "2" },
+    "country": { "DE": "D", "AT": "A" },
+    "meansOfPayment": { "paypal": "PP", "klarna": "KL", "invoice": "RE" },
+    "deliveryCode": { "delivery": "C", "pickup": "H" },
+    "position": { "priceCode": "2", "planningCode": "1", "code1": "W" },
+    "orderStatus": { "8": "completed" },
+    "statusLabels": { "4": "Goods received" },
+    "dayTime": { "V": { "dayPart": "morning", "label": "Morning" }, "N": { "dayPart": "afternoon", "label": "Afternoon" } }
+  },
+  "stores": [
+    {
+      "key": 501,
+      "name": "Central warehouse",
+      "kind": "warehouse",
+      "storehouseLocationCode": "L",
+      "safetyStock": 1,
+      "dispatchKeys": ["H501"],
+      "dispatchCode": "H",
+      "dispatchNumber": 501,
+      "address": { "address1": "Lagerstraße 1", "city": "Beispielstadt", "postalCode": "12345", "countryCode": "DE" },
+      "openingHours": { "timeZone": "Europe/Berlin", "schedule": { "1": [{ "start": "10:00", "end": "19:00" }] } }
+    },
+    { "key": 502, "name": "Showroom", "kind": "showroom" }
+  ],
+  "orderBlockCodes": ["J"],
+  "handlingDays": { "S": 2, "P": 5 },
+  "outstandingSign": "negative",
+  "scheduling": { "scope": "partialDelivery", "kitchenStoreKeys": [503], "skipAssetCodes": ["T"] },
+  "appointments": { "maxDateRequests": 6, "defaultDayTimeCode": "G" },
+  "addressLookup": { "defaultCountry": "DE" },
+  "shippingCostArticles": { "delivery": "9999999-90" },
+  "shippingPriceCode": "1",
+  "priceCodeByShippingMethod": { "delivery": "3", "pickup": "5" },
+  "discountArticle": "9999999-91",
+  "paymentReferences": { "paypal": { "prefix": "RefNr " }, "klarna": { "lastChars": 25 } },
+  "pickupDispatch": { "code": "L", "number": 1 },
+  "typeOfInformation": "1"
+}
+```
+
+## Variant ids
+
+A variant id is a MÖVE article id: a 7-digit item number and a 2-digit version, zero-padded and joined by a dash,
+`NNNNNNN-NN`, so item 1234 in version 5 is `0001234-05`. The same form names a variant in stock tokens, in
+`ecommerce/order-item/product-variant` and in the order handover, and in `shippingCostArticles` and `discountArticle`.
+An id of any other form is left out of the stock tokens with a warning, and the order handover refuses it. The product
+catalogue must therefore carry MÖVE article ids as its variant ids.
+
+## Identifying the customer
+
+Every token that reaches one customer's data (orders, appointments, customer card creation, the customer's coupons,
+selection orders) needs that customer's MÖVE customer number, and this app has no login of its own. The project's identity provider supplies the
+number through the Nitro hook `ametras:customer:resolve`, a bail hook: it receives `{ event, result }`, and a handler
+sets `result.value` to the customer number, a positive integer. A handler that sets nothing leaves the visitor a guest,
+and a value that is not a positive integer is treated the same, with a warning. The hook is asked at most once per
+request, and only when orchestr says the answer reaches this visitor alone (audience `visitor`); for any other audience
+the customer-bound tokens answer as unauthenticated, so one visitor's data never reaches a shared cache.
+
+```ts
+// server/plugins/ametras-customer.ts in the project
+export default defineNitroPlugin((nitroApp) => {
+  nitroApp.hooks.hook('ametras:customer:resolve', async ({ event, result }) => {
+    const customer = await identityProvider.customerOf(event); // the project's own lookup
+    if (customer?.moeveCustomerNumber) result.value = customer.moeveCustomerNumber;
+  });
+});
+```
 
 ## Live stock
 
 With the `stock` feature on (the default), the app reads stock live from MÖVE, one call per variant and at most five
-at a time. Variant ids are MÖVE article ids, `NNNNNNN-NN`; any other id is left out with a warning.
+at a time. Variant ids are MÖVE article ids, see [Variant ids](#variant-ids); any other id is left out with a warning.
 
 | Token                                                         | What it carries                                                                         | Cached |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ |
@@ -60,8 +170,8 @@ can be ordered from the supplier, unless one of the `orderBlockCodes` forbids or
 ## Orders
 
 With the `orders` feature on (the default), a signed-in customer sees their MÖVE sales contracts. The project's identity
-provider names the customer through the Nitro hook `ametras:customer:resolve`; without it every order token answers
-as unauthenticated. An order belongs to the customer only if MÖVE lists it for their customer number, so any other id
+provider names the customer through the Nitro hook `ametras:customer:resolve` (see
+[Identifying the customer](#identifying-the-customer)); without it every order token answers as unauthenticated. An order belongs to the customer only if MÖVE lists it for their customer number, so any other id
 is not found. Nothing is cached: the data belongs to one visitor.
 
 | Token                                                             | What it carries                                                                                 |
@@ -184,6 +294,70 @@ The appointment, customer card, coupon, selection order, address lookup and news
 `ametras/address/streets` (each call is a MÖVE request, open to guests), and `newsletter/subscribe` when MÖVE provides it
 (it tells whether an email address belongs to a customer).
 
+## Order handover
+
+The app can write a placed storefront order into MÖVE as a sales contract, through `submitOrder` in
+`src/runtime/server/moeve/handover.ts`. **Nothing calls it yet.** The app registers no action or route for it, and it is
+not exported from the package: what triggers a handover, and the store that keeps its state, are the caller's to
+supply. `submitOrder(moeve, order, store, settings)` takes the order, a `HandoverStore` of two methods,
+`get(key)` and `set(key, state)`, and the app's validated settings, and answers `{ salesContractNumber, resumed }`.
+
+MÖVE has no transaction, so the handover writes in this order and records its progress after each step:
+
+1. **Customer.** Created from the billing address and the order's email address when the order names no existing
+   customer (`kind: "new"`, as a guest or not); skipped for `kind: "existing"`.
+2. **Head.** The sales contract head, with the delivery week from the items' largest lead time.
+3. **Delivery address.** Only when the goods go to an address other than the billing address.
+4. **Positions.** One per item: listed articles, catalogue articles, sold vouchers, promotion and credit lines (booked as
+   `discountArticle`) and, when the shipping costs are above 0, the shipping-cost article of the shipping method as the
+   last position.
+5. **Means of payment** (`setMeansOfPayment`), with the storefront's order number, the deposit and the provider's
+   transaction reference.
+6. **Head check** (`checkSalesContractHead`).
+7. **Coupons.** One `createCoupon` per sold voucher.
+
+**State is kept per `externalOrderNumber`.** A retry with the same number resumes at the step that did not finish, and
+a finished order answers its sales contract number without calling MÖVE. The state holds a hash of the order it began
+with, so a retry that carries a changed order is refused instead of writing a different order into the same contract.
+
+**Before anything is written**, the whole order is checked and every MÖVE input is built. An order is refused when a
+code mapping, a field of `mandatoryFields` or a valid article id is missing; when a text exceeds its MÖVE field or holds
+a character MÖVE cannot store; and when the money does not add up. Money is reconciled first: the total must not be
+below 0 and must equal the items, discounts (negative amounts) and shipping costs, and the payment must equal the
+total, or with a deposit lie between the deposit and the total.
+
+**Positions** MÖVE refuses for stock or article reasons (codes 7030 and 7013) do not stop the others: all refusals are
+reported together once every position has been tried, and the retry creates only the positions MÖVE does not hold yet.
+
+### When a write fails
+
+Writing the customer, head, delivery address, means of payment or a coupon is marked _in flight_ in the state before the
+call goes out, because MÖVE cannot tell a second such write from the first.
+
+- **A refusal whose answer shows MÖVE wrote nothing** (it could carry output and carried none) clears the mark. The
+  step is retried by the next call.
+- **Every other failure keeps the mark**: a timeout, a connection error, an unreadable answer, a missing number in the
+  answer, or a refusal that carried output beside its exceptions. The retry then stops with an error until an operator
+  reconciles the record, since the write may already be in MÖVE.
+- **Any refusal of `setMeansOfPayment` or `createCoupon` always needs reconciliation by hand, even when MÖVE wrote
+  nothing.** Neither operation returns output, so a refusal cannot show that nothing was written, and the mark stays.
+
+The head check changes nothing in MÖVE and is simply retried.
+
+### Reconciling
+
+The stop message names the order, the operation and, where known, the sales contract and the coupon. An operator looks
+in MÖVE for the record the message names, then edits the stored state of the order:
+
+- **MÖVE holds the record:** record it in the state, remove `inFlight` and `inFlightCouponIndex`. What to record per
+  step: for `customer`, store its number as `customerNumber` and set `step` to `head`; for `head`, store its number and
+  type as `salesContractNumber` and `typeOfSalesContract` and set `step` to `deliveryAddress`, or `positions` when the
+  order has no delivery address; for `deliveryAddress`, set `step` to `positions`; for `payment`, set `step` to
+  `check`; for `coupons`, add the coupon number to `issuedCoupons`.
+- **MÖVE does not hold it:** remove `inFlight` and `inFlightCouponIndex` only.
+
+Removing the mark without recording what MÖVE holds writes the record a second time.
+
 ## Development
 
 Requires Node.js 22.13 or newer and pnpm 10 or newer. The committed `.npmrc` maps the Laioutr scopes to
@@ -195,6 +369,21 @@ pnpm dev:prepare   # before lint and typecheck
 pnpm dev           # the playground on http://localhost:3000
 pnpm test
 ```
+
+### Regenerating the MÖVE client
+
+The client's operations and types are generated from the retailer's MÖVE WSDL and committed under
+`src/runtime/server/moeve/generated/` (`operations.ts`, `types.ts`, `shapes.ts`, each marked "Do not edit"). When MÖVE
+changes its interface, regenerate them from the new WSDL, which references its XSD by relative path:
+
+```bash
+pnpm generate:moeve <path-to-wsdl> src/runtime/server/moeve/generated
+pnpm dev:prepare && pnpm lint && pnpm test:types && pnpm test
+```
+
+Keep the WSDL and XSD out of the repository: they describe one retailer's system. The generator's own test runs against a
+small synthetic WSDL in `scripts/fixtures/`. Operations the Ametras documentation lists but a WSDL lacks are written by
+hand in `src/runtime/server/moeve/documented-operations.ts`; check them against the new WSDL.
 
 ## Publishing
 
