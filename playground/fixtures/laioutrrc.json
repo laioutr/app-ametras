@@ -2,7 +2,7 @@
   "version": 6,
   "laioutr": {},
   "config": {},
-  "apps": [{ "name": "@laioutr-app/ui", "version": "latest", "config": {} }],
+  "apps": [],
   "languages": {
     "lang_en": {
       "id": "lang_en",

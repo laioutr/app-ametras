@@ -1,0 +1,28 @@
+{
+  "output": [
+    {
+      "couponAmount": "5000",
+      "couponNumber": 880001,
+      "couponType": "B",
+      "issueDate": 20261102,
+      "redeemAmount": "2500",
+      "remainingAmount": "2500"
+    },
+    {
+      "couponAmount": "10000",
+      "couponNumber": 880002,
+      "couponType": "G",
+      "issueDate": 20261115,
+      "redeemAmount": "0",
+      "remainingAmount": "10000"
+    },
+    {
+      "couponAmount": "",
+      "couponNumber": 0,
+      "couponType": "",
+      "issueDate": 0,
+      "redeemAmount": "",
+      "remainingAmount": ""
+    }
+  ]
+}

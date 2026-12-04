@@ -1,0 +1,30 @@
+{
+  "output": [
+    {
+      "countryCode": "D",
+      "directionOfTraffic": 0,
+      "partialPlaceId": "",
+      "place": "Beispielstadt",
+      "postCode": "12345",
+      "street": "Beispielweg"
+    },
+    {
+      "countryCode": "D",
+      "directionOfTraffic": 0,
+      "partialPlaceId": "",
+      "place": "Beispielstadt",
+      "postCode": "12345",
+      "street": "Lagerstraße"
+    },
+    {
+      "countryCode": "D",
+      "directionOfTraffic": 0,
+      "partialPlaceId": "01",
+      "place": "Beispieldorf",
+      "postCode": "12346",
+      "street": "Lieferweg"
+    },
+    { "countryCode": "D", "directionOfTraffic": 0, "partialPlaceId": "", "place": "Musterhausen", "postCode": "12347", "street": "" },
+    { "countryCode": "", "directionOfTraffic": 0, "partialPlaceId": "", "place": "", "postCode": "", "street": "" }
+  ]
+}

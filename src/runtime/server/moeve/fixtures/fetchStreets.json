@@ -1,0 +1,8 @@
+{
+  "output": [
+    { "countryCode": "D", "partialPlaceId": "", "postCode": "12345", "street": "Beispielweg" },
+    { "countryCode": "D", "partialPlaceId": "01", "postCode": "12345", "street": "Beispielweg" },
+    { "countryCode": "D", "partialPlaceId": "", "postCode": "12345", "street": "Bergstraße" },
+    { "countryCode": "", "partialPlaceId": "", "postCode": "", "street": "" }
+  ]
+}

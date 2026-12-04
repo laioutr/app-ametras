@@ -1,0 +1,204 @@
+{
+  "configSettings": {
+    "menu": {
+      "label": "Ametras MÖVE"
+    },
+    "sections": [
+      {
+        "label": "Connection",
+        "description": "How the storefront reaches the retailer's MÖVE system. MÖVE offers no request that only reads, so this app has no connection test.",
+        "fields": [
+          {
+            "name": "endpoint",
+            "type": "text",
+            "label": "Gateway URL",
+            "description": "The https address of the MÖVE gateway, as the retailer's MÖVE operator provides it.",
+            "required": true
+          },
+          {
+            "name": "companyId",
+            "type": "number",
+            "label": "Company id",
+            "description": "The MÖVE company the storefront trades under.",
+            "required": true
+          },
+          {
+            "name": "dialogName",
+            "type": "text",
+            "label": "Dialog name",
+            "description": "The name MÖVE records on every request this app sends.",
+            "default": "Laioutr"
+          },
+          {
+            "name": "userName",
+            "type": "text",
+            "label": "User name",
+            "description": "The user MÖVE's session request signs in as, as the retailer's MÖVE operator provides it.",
+            "required": true
+          },
+          {
+            "name": "defaultStoreKey",
+            "type": "number",
+            "label": "Default store key",
+            "description": "The MÖVE store a request without a store of its own is booked to.",
+            "required": true
+          },
+          {
+            "name": "currency",
+            "type": "text",
+            "label": "Currency",
+            "description": "ISO 4217 code of every amount, such as EUR.",
+            "default": "EUR"
+          },
+          {
+            "name": "amountsWithDecimalPoint",
+            "type": "checkbox",
+            "label": "Amounts carry a decimal point",
+            "description": "Turn on when MÖVE writes 19.99 where it would otherwise write 1999 for the same price.",
+            "default": false
+          },
+          {
+            "name": "gatewayHeaders",
+            "type": "secret",
+            "label": "Gateway headers",
+            "description": "Headers a gateway in front of MÖVE requires, such as an API key, as a JSON object of header names to values: {\"x-api-key\": \"…\"}. Leave empty when the gateway asks for none."
+          },
+          {
+            "name": "timeoutMs",
+            "type": "number",
+            "label": "Timeout in milliseconds",
+            "description": "How long a call to MÖVE may take before the storefront gives it up.",
+            "default": 8000
+          }
+        ]
+      },
+      {
+        "label": "Retailer setup",
+        "description": "What differs from one retailer's MÖVE to the next. Each setting is a JSON value, except the sign of the open amount.",
+        "fields": [
+          {
+            "name": "features",
+            "type": "json",
+            "label": "Features",
+            "description": "Switches MÖVE features on or off, as an object of feature to true or false. Features: stock, orders, appointments, customerCard, coupons, selectionOrders, addressLookup, newsletter. Each is on unless set to false, except that the newsletter is off until set to true, since it would make MÖVE the newsletter provider of the project. Example: {\"stock\": true, \"orders\": false, \"newsletter\": true}."
+          },
+          {
+            "name": "mandatoryFields",
+            "type": "json",
+            "label": "Mandatory fields",
+            "description": "Input fields of a MÖVE operation the order handover must fill, as an object of operation name to a list of the operation's input field names; a field inside a structure is joined to it by a dot. An order that leaves one empty is refused before anything is written to MÖVE. Example: {\"createCustomer\": [\"customer.dateOfBirth\"], \"createSalesContractHeadExt01002\": [\"privatePhone\"]}."
+          },
+          {
+            "name": "codeMappings",
+            "type": "json",
+            "label": "Code mappings",
+            "description": "Maps Laioutr-side identifiers (the keys) to the codes this retailer's MÖVE uses (the values). An object with the optional maps salutation, country, meansOfPayment, deliveryCode and typeOfDeliveryKey, each of identifier to code, and position: {\"priceCode\": \"…\", \"planningCode\": \"…\", \"code1\": \"…\"}. Four maps run the other way, from MÖVE code to value: orderStatus to an order status (open, confirmed, on-hold, shipped, completed, cancelled), orderDeliveryStatus from an order status code and positionStatus from a position status code to a delivery status (pending, on-hold, delayed, ready-for-pickup, partially-shipped, shipped, delivered, partially-returned, returned, cancelled), each in place of the documented meaning, and statusLabels to the label an order shows for its status; without a label none is shown. dayTime maps a MÖVE day-time code to the day part (all-day, morning, afternoon, evening) and the label a delivery date shows: {\"V\": {\"dayPart\": \"morning\", \"label\": \"Morning\"}}; an unmapped code is shown as it is. couponType maps a MÖVE coupon type to a coupon kind (gift-card, reward, store-credit), and couponStatus a coupon's MÖVE asset code to its status (active, not-yet-active, redeemed, expired, disabled); an unmapped type reads as gift-card, an unmapped asset code as unknown. Example: {\"salutation\": {\"mr\": \"1\", \"ms\": \"2\"}, \"country\": {\"DE\": \"D\"}, \"orderStatus\": {\"8\": \"completed\"}, \"orderDeliveryStatus\": {\"4\": \"on-hold\"}, \"positionStatus\": {\"7\": \"pending\"}, \"statusLabels\": {\"4\": \"Goods received\"}, \"dayTime\": {\"V\": {\"dayPart\": \"morning\", \"label\": \"Morning\"}, \"N\": {\"dayPart\": \"afternoon\", \"label\": \"Afternoon\"}}, \"couponType\": {\"B\": \"reward\"}, \"couponStatus\": {\"I\": \"disabled\"}}."
+          },
+          {
+            "name": "stores",
+            "type": "json",
+            "label": "Stores",
+            "description": "The retailer's warehouses and showrooms, as a list of {\"key\", \"name\", \"kind\", \"storehouseLocationCode\", \"safetyStock\", \"dispatchKeys\", \"dispatchCode\", \"dispatchNumber\", \"address\", \"openingHours\"}. The key is the MÖVE store key; kind is warehouse, showroom or other. storehouseLocationCode is MÖVE's storehouse letter, so a stock row of L and 501 counts for store 501; without it the key alone decides. safetyStock is the whole number of units held back from sale at the store. Once stores are set, only their stock counts. dispatchKeys lists the delivery code plus place-of-dispatch number of the pickups handed out at the store, such as H501, so an order shows where it is collected, with the store's address ({\"address1\", \"city\", \"postalCode\", \"countryCode\"}) and openingHours ({\"timeZone\", \"schedule\"} by ISO weekday, 1 for Monday). dispatchCode and dispatchNumber are the place of dispatch an order collected at the store is handed over to MÖVE with, in place of pickupDispatch. Example: [{\"key\": 501, \"name\": \"Central warehouse\", \"kind\": \"warehouse\", \"storehouseLocationCode\": \"L\", \"safetyStock\": 1, \"dispatchKeys\": [\"H501\"], \"dispatchCode\": \"H\", \"dispatchNumber\": 501, \"address\": {\"address1\": \"Lagerstraße 1\", \"city\": \"Beispielstadt\", \"postalCode\": \"12345\", \"countryCode\": \"DE\"}, \"openingHours\": {\"timeZone\": \"Europe/Berlin\", \"schedule\": {\"1\": [{\"start\": \"10:00\", \"end\": \"19:00\"}]}}}]."
+          },
+          {
+            "name": "orderBlockCodes",
+            "type": "json",
+            "label": "Order-block codes",
+            "description": "MÖVE order-block values that mean an article cannot be ordered, as a list. An article with one of them and nothing in stock is out of stock. Defaults to [\"J\"]. Example: [\"K\", \"V\"]."
+          },
+          {
+            "name": "outstandingSign",
+            "type": "select",
+            "label": "Sign of the open amount",
+            "description": "Which sign of an order's MÖVE bottom line means the customer still owes that amount. The storefront always shows the open amount as a positive figure.",
+            "default": "negative",
+            "options": [
+              {
+                "value": "negative",
+                "label": "Negative amounts are open"
+              },
+              {
+                "value": "positive",
+                "label": "Positive amounts are open"
+              }
+            ]
+          },
+          {
+            "name": "scheduling",
+            "type": "json",
+            "label": "Appointment scheduling",
+            "description": "Which positions must be ready before the customer may book a delivery or pickup appointment, as an object. scope is partialDelivery (every counted position of the same partial delivery, the default) or order (of the whole order). Positions of a store in kitchenStoreKeys are never scheduled by the customer. Positions of a supplier in skipSupplierNumbers or with an asset code in skipAssetCodes (default [\"T\"]) do not count. While excludeDeliveryBlocked is true (the default), MÖVE's delivery block J holds back every appointment of the order; while excludeBooked is true (the default), a position whose delivery or pickup date is already booked cannot be booked again. Example: {\"scope\": \"order\", \"kitchenStoreKeys\": [503], \"skipSupplierNumbers\": [9999], \"skipAssetCodes\": [\"T\"], \"excludeDeliveryBlocked\": true, \"excludeBooked\": false}."
+          },
+          {
+            "name": "customerCard",
+            "type": "json",
+            "label": "Customer card",
+            "description": "How a customer card is issued, as an object. createOperation is the MÖVE operation that issues it: createCustomerCard (the default) or createCustomerCard002, which some installations have instead and which returns the new card number. medium is D for a digital card (the default) or P for a plastic one; origin is the code MÖVE records as where the card was issued, S for the shop by default. Example: {\"createOperation\": \"createCustomerCard002\", \"medium\": \"D\", \"origin\": \"S\"}."
+          },
+          {
+            "name": "appointments",
+            "type": "json",
+            "label": "Appointments",
+            "description": "How delivery appointments are proposed and booked, as an object. maxDateRequests is how often one request for delivery dates may ask MÖVE, which proposes five dates each time; the default is 6. defaultDayTimeCode is the MÖVE day-time code a delivery is booked with when the customer names none; MÖVE requires one, so without it the customer must choose. Example: {\"maxDateRequests\": 6, \"defaultDayTimeCode\": \"G\"}."
+          },
+          {
+            "name": "addressLookup",
+            "type": "json",
+            "label": "Address lookup",
+            "description": "How the postcode and street lookup searches, as an object. defaultCountry is the country searched when the storefront names none, as a key of codeMappings.country, which turns it into the MÖVE country code; an unmapped code is sent as it is. Without it, MÖVE searches without a country. Example: {\"defaultCountry\": \"DE\"}."
+          },
+          {
+            "name": "newsletter",
+            "type": "json",
+            "label": "Newsletter",
+            "description": "How a newsletter subscription is written to MÖVE, as an object; it applies once features sets newsletter to true. flag is the value MÖVE's newsletter flag is set to, J by default. channels lists up to ten MÖVE channel codes of one or two characters, written in order into the ten channels MÖVE keeps beside the flag; without channels the app sends none and MÖVE applies its own rule. MÖVE only flags a customer it already knows by the email address. Example: {\"flag\": \"J\", \"channels\": [\"EM\"]}."
+          },
+          {
+            "name": "shippingCostArticles",
+            "type": "json",
+            "label": "Shipping-cost articles",
+            "description": "The MÖVE article each shipping method's costs are booked as, as an object of shipping method to MÖVE article id (item number and version, NNNNNNN-NN). The order handover adds this article as the last position whenever an order's shipping costs are above 0, and refuses an order whose shipping method has no article. Example: {\"freight\": \"9999999-90\"}."
+          },
+          {
+            "name": "shippingPriceCode",
+            "type": "text",
+            "label": "Shipping price code",
+            "description": "The MÖVE price code the shipping-cost position is booked with.",
+            "default": "1"
+          },
+          {
+            "name": "priceCodeByShippingMethod",
+            "type": "json",
+            "label": "Price code per shipping method",
+            "description": "The MÖVE price code an order's positions are booked with, per shipping method, in place of codeMappings.position.priceCode. Example: {\"freight\": \"3\", \"pickup\": \"5\"}."
+          },
+          {
+            "name": "discountArticle",
+            "type": "text",
+            "label": "Discount article",
+            "description": "The MÖVE article id (NNNNNNN-NN) promotion and credit lines are booked as, with their negative amount. Without it the order handover refuses an order with such a line."
+          },
+          {
+            "name": "paymentReferences",
+            "type": "json",
+            "label": "Payment references",
+            "description": "How the payment provider's transaction reference is written into MÖVE's additional payment information, per means of payment, as an object of means of payment (a key of codeMappings.meansOfPayment) to {\"prefix\", \"lastChars\"}. lastChars keeps only the reference's last characters, and prefix is put before what is kept. A means of payment not listed sends its reference as it is. Example: {\"paypal\": {\"prefix\": \"RefNr \"}, \"klarna\": {\"lastChars\": 25}}."
+          },
+          {
+            "name": "pickupDispatch",
+            "type": "json",
+            "label": "Pickup place of dispatch",
+            "description": "The MÖVE place of dispatch an order collected by the customer is handed over with, as {\"code\", \"number\"}, unless its store sets dispatchCode and dispatchNumber. Defaults to code L and number 1. Example: {\"code\": \"L\", \"number\": 1}."
+          },
+          {
+            "name": "typeOfInformation",
+            "type": "text",
+            "label": "Type of information",
+            "description": "The type of information MÖVE records on a sales contract the storefront hands over.",
+            "default": "1"
+          }
+        ]
+      }
+    ]
+  }
+}
