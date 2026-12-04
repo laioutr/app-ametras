@@ -52,13 +52,17 @@ const TITLE_LENGTH = 15;
 const PHONE_LENGTH = 20;
 const NOTICE_LENGTH = 30;
 const COUNTRY_LENGTH = 3;
+const PAYMENT_REFERENCE_LENGTH = 25;
 
 const QUANTITY_DECIMALS = 2;
 
 /** MÖVE's session loop id that closes the positions of a sales contract. */
 const LAST_POSITION = '*LAST';
 
-/** Stock debit failed (7030) and article missing or unavailable (7013): the position fails, the order goes on. */
+/**
+ * Stock debit failed (7030) and article missing or unavailable (7013). The other positions are still tried, so one
+ * error names every refused position, but the order stops before the means of payment.
+ */
 export const POSITION_FAILURE_CODES: ReadonlySet<number> = new Set([7030, 7013]);
 
 const DAY_MS = 86_400_000;
@@ -339,6 +343,8 @@ const paymentOf = (order: ParsedHandoverOrder, settings: HandoverSettings): ((re
   if (payment.transactionReference) exactTextOf('payment.transactionReference', payment.transactionReference.trim());
   if (rule?.prefix) exactTextOf(`paymentReferences.${payment.meansOfPayment}.prefix`, rule.prefix);
   const reference = paymentReferenceOf(payment.transactionReference, rule);
+  // `lastChars` is how a retailer shortens a long reference; a cut made here would point at no payment.
+  if (reference) checkLength('payment.transactionReference', reference, PAYMENT_REFERENCE_LENGTH);
 
   const dummy: Record<string, string | number> = { externalOrderNumber: order.externalOrderNumber };
   if (payment.deposit) {

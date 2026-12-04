@@ -600,6 +600,27 @@ describe('submitOrder: validation before any call', () => {
     expect(field(bodiesOf('createCustomer')[0]!, 'dummy')?.[40]).toBe('N');
   });
 
+  it('refuses a payment reference over the 25 characters MÖVE stores, once its rule is applied', async () => {
+    const paypal = (transactionReference: string) =>
+      orderOf({ payment: { meansOfPayment: 'paypal', amount: { amount: TOTAL, currency: 'EUR' }, transactionReference } });
+    // `RefNr ` and 20 characters come to 26.
+    await rejects(paypal('PAYID-12345678901234'), 'payment.transactionReference');
+    await rejects(
+      orderOf({ payment: { meansOfPayment: 'invoice', amount: { amount: TOTAL, currency: 'EUR' }, transactionReference: 'R'.repeat(26) } }),
+      'payment.transactionReference'
+    );
+  });
+
+  it('writes a payment reference of exactly 25 characters', async () => {
+    mockMoeve();
+    const settings = settingsOf();
+    const order = orderOf({
+      payment: { meansOfPayment: 'paypal', amount: { amount: TOTAL, currency: 'EUR' }, transactionReference: 'PAYID-1234567890123' },
+    });
+    await submitOrder(moeveClientOf(settings), order, memoryStore().store, settings);
+    expect(field(bodiesOf('setMeansOfPayment')[0]!, 'additionalInformation')).toBe('RefNr PAYID-1234567890123');
+  });
+
   it('refuses a street over 30 characters', async () => {
     await rejects(orderOf({ billingAddress: { ...address, street: 'x'.repeat(31) } }), 'billingAddress.street');
     await rejects(orderOf({ deliveryAddress: { ...address, street: 'y'.repeat(31) } }), 'deliveryAddress.street');
@@ -1039,6 +1060,25 @@ describe('submitOrder: interrupted steps', () => {
 
     expect((error as Error).message).toMatch(/LA-1001.*setMeansOfPayment.*900123.*reconcile/);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // planHandover checks every input first, so this guards a client that someday refuses an input before sending it.
+  it('keeps the marker when the client throws before it sends anything', async () => {
+    const fetch = mockMoeve();
+    const settings = settingsOf();
+    const moeve = moeveClientOf(settings);
+    const call = moeve.call.bind(moeve);
+    vi.spyOn(moeve, 'call').mockImplementation(async (op, input, opts) => {
+      if (op === 'createSalesContractHeadExt01002') throw new AmetrasValidationError('invoiceAmount', 'invoiceAmount is not a number');
+      return call(op, input, opts);
+    });
+    const { store, states } = memoryStore();
+
+    await expect(submitOrder(moeve, orderOf(), store, settings)).rejects.toThrow(AmetrasValidationError);
+
+    expect(states.get('LA-1001')).toMatchObject({ step: 'head', inFlight: 'head' });
+    expect(operations()).not.toContain('createSalesContractHeadExt01002');
+    expect(fetch).toHaveBeenCalled();
   });
 
   it('refuses a retry whose order changed, before any call', async () => {
