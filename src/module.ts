@@ -22,6 +22,21 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       moeveHeaderValue: options.moeveHeaderValue ?? '',
       productrToken: options.productrToken ?? '',
       checkoutrToken: options.checkoutrToken ?? '',
+      checkoutrOrdersFrom: options.checkoutrOrdersFrom ?? '',
+      moeveStore: String(options.moeveStore ?? ''),
+      moeveCurrency: options.moeveCurrency ?? '',
+      moeveDecimalPoint: options.moeveDecimalPoint === true,
+      moeveCountries: options.moeveCountries ?? '',
+      moevePayments: options.moevePayments ?? '',
+      moeveDeliveries: options.moeveDeliveries ?? '',
+      moeveSalutation: String(options.moeveSalutation ?? ''),
+      moeveDeliveryKey: String(options.moeveDeliveryKey ?? ''),
+      moevePriceCode: String(options.moevePriceCode ?? ''),
+      moevePlanningCode: String(options.moevePlanningCode ?? ''),
+      moeveCode1: options.moeveCode1 ?? '',
+      moeveShippingArticle: options.moeveShippingArticle ?? '',
+      moeveShippingPriceCode: String(options.moeveShippingPriceCode ?? ''),
+      moeveInformationType: String(options.moeveInformationType ?? ''),
     } satisfies AmetrasSettings;
 
     await registerLaioutrApp({ name, version, taskDirs: [resolve('./runtime/server/tasks')] });
@@ -32,3 +47,6 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
 });
 
 export default module;
+
+// The hook `ametras:order` a project maps its orders with, typed for its server plugins.
+export type { MapOrder, Order, SalesContract } from './runtime/server/hooks';

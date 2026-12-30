@@ -53,22 +53,27 @@ export interface Order {
   placedAt: string;
   currency: string;
   market: { localeChain?: string[] };
+  /** `atShipment`: handed over before its money is taken. */
+  captureTiming?: string;
   pricesIncludeTax: boolean;
   totals: { total: Money };
   lines: OrderLine[];
-  shipping: { groups: { method: { id: string; name: string }; cost?: Money; charged?: Money; taxes?: OrderTax[] }[] } | null;
+  shipping: {
+    groups: { deliveryAddress?: object; method: { id: string; name: string }; cost?: Money; charged?: Money; taxes?: OrderTax[] }[];
+  } | null;
   paymentMethod: { app: string; method: string } | null;
-  vatId?: { value?: string };
   /** Only for a token that may read the buyer's data, and never once it was erased. */
   email?: string;
   shippingAddress: OrderAddress;
   billingAddress: OrderAddress;
   personErased?: object;
   reports: { kind: string; tracking: string[] }[];
+  /** Only with one order read alone. */
+  payments?: { providerReference: string | null; captured: Money }[];
+  /** Only with one order read alone. */
+  refunds?: { amount: Money; state: string }[];
   /** This app's own; null while it has not acknowledged the order. */
   acknowledgement?: object | null;
-  /** Only with one order read alone. */
-  returns?: { state: string; withdrawnAt: string | null; lines: LineQuantity[] }[];
 }
 
 export interface LineQuantity {
@@ -87,19 +92,22 @@ export interface CheckoutrClient {
   waitingOrders(): AsyncGenerator<Order[]>;
   /** Undefined where the token reaches no such order. */
   order(orderId: string): Promise<Order | undefined>;
+  /** Whether a system began to take the order over before. */
+  wasHeld(orderId: string): Promise<boolean>;
   /** From now the buyer can no longer cancel the order. False: it is no longer to be sent. */
   hold(orderId: string): Promise<boolean>;
   /** The order was taken over under this number, and is not handed over again. */
   acknowledge(orderId: string, reference: string): Promise<unknown>;
   /** The same `key` again answers the first report. */
   fulfil(orderId: string, fulfilment: Fulfilment, key: string): Promise<unknown>;
-  /** Records lines that came back; refunds nothing. */
-  recordReturn(orderId: string, lines: LineQuantity[], key: string): Promise<unknown>;
 }
 
 const PAGE = 100;
 /** Far more than wait at once in any shop. */
 const MAX_PAGES = 5000;
+
+/** On an order's timeline once a system held it. */
+const HANDOVER_STARTED = 'checkoutr.order.handoverStarted';
 
 /** The order's state no longer takes the write. */
 const WRONG_STATE = 'order state';
@@ -146,6 +154,11 @@ export function createCheckoutrClient(token: string, options: ApiOptions = {}): 
       if (typeof order !== 'object' || order === null) throw unreadable();
       return order as Order;
     },
+    async wasHeld(orderId) {
+      const { entries } = read(await call('GET', `orders/${encodeURIComponent(orderId)}/timeline`));
+      if (!Array.isArray(entries)) throw unreadable();
+      return (entries as { type?: unknown }[]).some(({ type }) => type === HANDOVER_STARTED);
+    },
     async hold(orderId) {
       try {
         return (await post(orderId, 'handover')).held === true;
@@ -156,6 +169,5 @@ export function createCheckoutrClient(token: string, options: ApiOptions = {}): 
     },
     acknowledge: (orderId, reference) => post(orderId, 'ack', { reference }),
     fulfil: (orderId, fulfilment, key) => post(orderId, 'fulfilments', fulfilment, key),
-    recordReturn: (orderId, lines, key) => post(orderId, 'returns', { lines, state: 'received' }, key),
   };
 }

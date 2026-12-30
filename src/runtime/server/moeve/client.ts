@@ -10,6 +10,8 @@ const TIMEOUT_MS = 30_000;
 const NOTHING_FOUND: ReadonlySet<number> = new Set([18, 317, 1411, 1798, 2536]);
 /** MÖVE's code for having given up on the request by itself. */
 const GAVE_UP = 9999;
+/** What marks the last position of a sales contract. */
+const LAST = '*LAST';
 
 export interface MoeveAccess {
   url: string;
@@ -27,13 +29,15 @@ export interface MoeveOptions {
 export interface MoeveClient {
   /** Whether MÖVE answers what it was sent. */
   echoes(text: string): Promise<boolean>;
-  /** Signs in; the session is kept for the calls after. */
-  signIn(): Promise<string>;
+  /** Signs in; the session is kept for the calls after. `anew` opens another one. */
+  signIn(options?: { anew?: boolean }): Promise<string>;
+  /** Asks one operation in the session. `isLast` closes the positions of a sales contract. */
+  ask<Name extends OperationName>(name: Name, input: InputOf<Name>, options?: { isLast?: boolean }): Promise<OutputOf<Name>[]>;
 }
 
 /** The web service MÖVE offers shops. No message names its address or headers: they may hold an access. */
 export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch }: MoeveOptions = {}): MoeveClient {
-  async function post(name: string, envelope: string) {
+  async function post(name: string, envelope: string, isWrite = false) {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     let answer: { status: number; text: string };
     try {
@@ -52,7 +56,10 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
     }
     const body = bodyOf(answer.text);
     const fault = body && faultOf(body);
-    if (fault !== undefined) throw new MoeveError(`MÖVE could not carry out ${name}: ${fault || 'it gave no reason'}`);
+    if (fault !== undefined) {
+      // Its words may repeat what it was sent, and a write holds a buyer's data.
+      throw new MoeveError(`MÖVE could not carry out ${name}${isWrite ? '.' : `: ${fault || 'it gave no reason'}`}`);
+    }
     if (answer.status === 401 || answer.status === 403) {
       throw new MoeveError(`The gateway in front of MÖVE refused ${name} (${answer.status}). Check the header in the settings.`);
     }
@@ -61,15 +68,15 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
     return body;
   }
 
-  async function call<Name extends OperationName>(name: Name, input: InputOf<Name>, sessionId?: string) {
+  async function call<Name extends OperationName>(name: Name, input: InputOf<Name>, given: { sessionId?: string; loopId?: string } = {}) {
     const operation: Operation = MOEVE_OPERATIONS[name];
-    const session = { companyId: access.companyId, dialogName: DIALOG, sessionId };
-    const answer = answerOf(name, operation, await post(name, requestOf(name, operation, input, session)));
+    const session = { companyId: access.companyId, dialogName: DIALOG, ...given };
+    const answer = answerOf(name, operation, await post(name, requestOf(name, operation, input, session), operation.isWrite));
     if (!answer) throw new MoeveError(`MÖVE gave an answer to ${name} that cannot be read.`);
-    const refusals = answer.exceptions.filter(({ code }) => !NOTHING_FOUND.has(code));
+    const refusals = answer.exceptions.filter(({ code }) => operation.isWrite || !NOTHING_FOUND.has(code));
     if (refusals.some(({ code }) => code === GAVE_UP)) throw new MoeveError(`MÖVE took too long for ${name}. Try again later.`);
     if (refusals.length > 0) {
-      const words = refusals.map(({ message }) => message).filter(Boolean);
+      const words = operation.isWrite ? [] : refusals.map(({ message }) => message).filter(Boolean);
       throw new MoeveRefusal(
         name,
         refusals.map(({ code }) => code),
@@ -86,14 +93,18 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
     return opened.sessionId;
   }
 
+  function signIn({ anew = false } = {}) {
+    if (anew) session = undefined;
+    session ??= openSession().catch((error: unknown) => {
+      session = undefined;
+      throw error;
+    });
+    return session;
+  }
+
   return {
+    signIn,
+    ask: async (name, input, { isLast = false } = {}) => call(name, input, { sessionId: await signIn(), ...(isLast && { loopId: LAST }) }),
     echoes: async (text) => echoOf(await post('get_echo', echoRequestOf(text))) === text,
-    signIn() {
-      session ??= openSession().catch((error: unknown) => {
-        session = undefined;
-        throw error;
-      });
-      return session;
-    },
   };
 }

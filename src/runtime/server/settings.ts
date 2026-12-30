@@ -16,6 +16,28 @@ export interface AmetrasSettings {
   productrToken: string;
   /** A token of Checkoutr's API for process systems; without one no orders are exchanged. */
   checkoutrToken: string;
+  /** The day from which orders go to MÖVE; without one none do. */
+  checkoutrOrdersFrom: string;
+  /** The number of the store the shop's orders are booked to. */
+  moeveStore: string;
+  /** The currency MÖVE trades in; EUR while empty. */
+  moeveCurrency: string;
+  /** Whether MÖVE writes 19.99 where others write 1999. */
+  moeveDecimalPoint: boolean;
+  /** MÖVE's codes by ours, written `DE=D, AT=A`. */
+  moeveCountries: string;
+  moevePayments: string;
+  moeveDeliveries: string;
+  /** The code of a buyer whose salutation nobody asked. */
+  moeveSalutation: string;
+  moeveDeliveryKey: string;
+  moevePriceCode: string;
+  moevePlanningCode: string;
+  moeveCode1: string;
+  /** The article shipping costs are booked as. */
+  moeveShippingArticle: string;
+  moeveShippingPriceCode: string;
+  moeveInformationType: string;
 }
 
 /** What every task signs in with, as the form calls it. */
@@ -39,4 +61,15 @@ export function settingsOf(runtimeConfig: Record<string, unknown>): AmetrasSetti
     );
   }
   return given as AmetrasSettings;
+}
+
+/**
+ * The same for a task on a schedule: an app nobody has set up yet is no failure, and trying again would not set it up.
+ * A part of the access missing is one: a shop in use would stop handing over its orders unnoticed.
+ */
+export function settingsIfSet(runtimeConfig: Record<string, unknown>, log: { warn(message: string): void }): AmetrasSettings | undefined {
+  const given = givenIn(runtimeConfig);
+  if (ACCESS_NAMES.some((name) => given[name])) return settingsOf(runtimeConfig);
+  log.warn('Nothing was done: the app is not set up. Fill in its settings under Configuration and deploy the environment.');
+  return undefined;
 }

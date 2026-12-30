@@ -98,14 +98,19 @@ export interface Answer {
 }
 
 /** Undefined where the body answers another operation, or none. */
-export function answerOf(name: string, { output }: Operation, body: Body): Answer | undefined {
-  const answer = nodeOf(nodeOf(body[`${name}Response`])?.[`${name}_out`]);
+export function answerOf(name: string, { output, answerPart = `${name}_out` }: Operation, body: Body): Answer | undefined {
+  const part = nodeOf(body[`${name}Response`])?.[answerPart];
+  // A write that went through may answer an empty part.
+  const answer = part === '' ? {} : nodeOf(part);
   if (!answer) return undefined;
   const loopId = textOf(nodeOf(answer.session)?.loopId);
   return {
-    rows: listOf(answer[output.name])
-      .filter((row) => !isNil(row))
-      .map((row) => read(row, output.shape)),
+    rows:
+      output ?
+        listOf(answer[output.name])
+          .filter((row) => !isNil(row))
+          .map((row) => read(row, output.shape))
+      : [],
     exceptions: listOf(answer.exception)
       .filter((entry) => !isNil(entry))
       .map((entry) => ({ code: Number(textOf(nodeOf(entry)?.code)) || 0, message: textOf(nodeOf(entry)?.message).trim() })),
