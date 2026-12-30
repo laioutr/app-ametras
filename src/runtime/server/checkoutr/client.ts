@@ -92,8 +92,8 @@ export interface CheckoutrClient {
   waitingOrders(): AsyncGenerator<Order[]>;
   /** Undefined where the token reaches no such order. */
   order(orderId: string): Promise<Order | undefined>;
-  /** Whether a system began to take the order over before. */
-  wasHeld(orderId: string): Promise<boolean>;
+  /** Whether a system began to take the order over at or after `since`. */
+  wasHeld(orderId: string, since: Date): Promise<boolean>;
   /** From now the buyer can no longer cancel the order. False: it is no longer to be sent. */
   hold(orderId: string): Promise<boolean>;
   /** The order was taken over under this number, and is not handed over again. */
@@ -154,10 +154,13 @@ export function createCheckoutrClient(token: string, options: ApiOptions = {}): 
       if (typeof order !== 'object' || order === null) throw unreadable();
       return order as Order;
     },
-    async wasHeld(orderId) {
+    async wasHeld(orderId, since) {
       const { entries } = read(await call('GET', `orders/${encodeURIComponent(orderId)}/timeline`));
       if (!Array.isArray(entries)) throw unreadable();
-      return (entries as { type?: unknown }[]).some(({ type }) => type === HANDOVER_STARTED);
+      return (entries as { type?: unknown; at?: unknown }[]).some(
+        // A moment that cannot be read counts: better a look too many than an order written twice.
+        ({ type, at }) => type === HANDOVER_STARTED && !(Date.parse(String(at)) < since.getTime())
+      );
     },
     async hold(orderId) {
       try {

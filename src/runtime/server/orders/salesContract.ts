@@ -70,12 +70,6 @@ export function salesContractOf(order: Order, codes: OrderCodes, now: Date): Sal
   if (order.lines.some(({ fulfilled }) => fulfilled > 0)) throw new Unsendable('a part of it was shipped already');
   if (order.lines.length > 900) throw new Unsendable('it has more lines than positions can be numbered for');
 
-  const captured = (order.payments ?? []).reduce((sum, payment) => sum + payment.captured.amount, 0);
-  // MÖVE would book it as paid, and nothing tells Checkoutr of the shipment yet that takes the money.
-  if (order.captureTiming === 'atShipment' && captured < order.totals.total.amount) {
-    throw new Unsendable('its payment is only taken at shipment, which this app does not report yet');
-  }
-
   const groups = order.shipping?.groups ?? [];
   const [group] = groups;
   if (!group) throw new Unsendable('it says no shipping method');
@@ -150,6 +144,11 @@ export function salesContractOf(order: Order, codes: OrderCodes, now: Date): Sal
     throw new Unsendable('its lines and shipping do not add up to its total');
   }
 
+  const captured = (order.payments ?? []).reduce((sum, payment) => sum + payment.captured.amount, 0);
+  // MÖVE would book it as paid, and nothing tells Checkoutr of the shipment yet that takes the money.
+  if (order.captureTiming === 'atShipment' && captured < total) {
+    throw new Unsendable('its payment is only taken at shipment, which this app does not report yet');
+  }
   const refunded = (order.refunds ?? []).reduce((sum, { state, amount }) => (state === 'failed' ? sum : sum + amount.amount), 0);
   if (refunded > cancelled) throw new Unsendable('more was given back than its cancelled units');
 
@@ -224,18 +223,23 @@ export function salesContractOf(order: Order, codes: OrderCodes, now: Date): Sal
   };
 }
 
-const digits = (amount = '') => Number(amount.replace('.', ''));
+/** An amount in its smallest unit, or NaN where it is not written the way MÖVE counts. */
+const digitsOf = (amount = '', { decimalPoint }: OrderCodes) =>
+  (decimalPoint ? /^-?\d+\.\d{2}$/ : /^-?\d+$/).test(amount) ? Number(amount.replace('.', '')) : Number.NaN;
 
 /** That a contract a project changed can be written whole, and still adds up. */
-export function checkContract({ head, positions, payment }: SalesContract) {
+export function checkContract({ head, positions, payment }: SalesContract, codes: OrderCodes) {
   if (positions.length === 0) throw new Unsendable("the project's own mapping left no position");
   const wrong = positions.some((position) =>
     Object.values(position).some((value) => typeof value === 'number' && !Number.isSafeInteger(value))
   );
   if (wrong) throw new Unsendable("the project's own mapping made a number that is not whole");
   // A quantity has two decimals.
-  const sum = positions.reduce((total, { quantity, unitPrice }) => total + (digits(quantity) * digits(unitPrice)) / 100, 0);
-  if (sum !== digits(head.invoiceAmount) || sum !== digits(payment.amount)) {
+  const sum = positions.reduce(
+    (total, { quantity, unitPrice }) => total + (digitsOf(quantity, codes) * digitsOf(unitPrice, codes)) / 100,
+    0
+  );
+  if (sum !== digitsOf(head.invoiceAmount, codes) || sum !== digitsOf(payment.amount, codes)) {
     throw new Unsendable('its positions do not add up to its invoice and its payment');
   }
 }

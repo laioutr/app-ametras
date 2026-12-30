@@ -38,7 +38,8 @@ Look the order up in MÖVE, then run the task once by hand:
 | It is there     | complete it from the step the log names | `inMoeve`: `1001=9001-1-501`                                            |
 | It is not there | enter it there yourself                 | `inMoeve`: the same, or `1001` alone if its status need not be followed |
 
-Several orders are written with commas between them. Check each number: an order marked this way is off the list for good; the
+A run started while the scheduled one is at work is skipped: start it again a minute later. Several orders are written with
+commas between them. Check each number: an order marked this way is off the list for good; the
 log names each. **Do it within 48 hours.** Checkoutr keeps an order from being cancelled only that long, and one refunded
 whole after it is no longer handed out, so nothing reminds you that MÖVE has it.
 

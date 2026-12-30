@@ -71,7 +71,7 @@ export async function handOverOrders(
       // Not its message: it may name the buyer.
       throw new Unsendable(`the project's own mapping failed: ${error instanceof Error ? error.name : 'unknown'}`);
     }
-    checkContract(contract);
+    checkContract(contract, codes);
     return contract;
   }
 
@@ -124,22 +124,37 @@ export async function handOverOrders(
     // Nothing is held while MÖVE does not answer. A session of its own: an old one may end between two writes.
     await moeve.signIn({ anew: true });
     if (!(await checkoutr.hold(orderId))) throw new Unsendable('it was cancelled or given back meanwhile');
-    let contract: SalesContract;
+    let contract: SalesContract | undefined;
+    let isGone = false;
     try {
       // Units may have been cancelled or shipped until it was held.
       const order = await checkoutr.order(orderId);
       if (!order) throw new Unsendable('Checkoutr no longer hands it out');
-      if (isShipped(order)) {
+      isGone = isShipped(order);
+      if (!isGone) contract = await mapped(order);
+    } catch (error) {
+      stuck(
+        'An order was held and then not sent: MÖVE holds nothing of it. Look at it in Checkoutr: unless it was cancelled, given back or shipped, enter it in MÖVE; then run this task once with inMoeve',
+        {
+          order: number,
+          reason: reasonOf(error) ?? messageOf(error),
+        }
+      );
+      return;
+    }
+    if (isGone || !contract) {
+      try {
         await checkoutr.acknowledge(orderId, SHIPPED_ELSEWHERE);
         done.shippedElsewhere += 1;
-        return;
+      } catch (error) {
+        stuck(
+          'An order was shipped without MÖVE, and Checkoutr did not take that. Do not enter it in MÖVE; run this task once with inMoeve and its number alone',
+          {
+            order: number,
+            reason: messageOf(error),
+          }
+        );
       }
-      contract = await mapped(order);
-    } catch (error) {
-      stuck('An order was held and then not sent: MÖVE holds nothing of it. Enter it there, then run this task once with inMoeve', {
-        order: number,
-        reason: reasonOf(error) ?? messageOf(error),
-      });
       return;
     }
     let numbers: ContractNumbers;
@@ -199,8 +214,8 @@ export async function handOverOrders(
           done.handledByHand += 1;
           // Each by name: a mistyped number takes a paid order off the list for good.
           log.info('An order was marked as done in MÖVE by hand', { order: number, reference: reference || BY_HAND });
-        } else if (await checkoutr.wasHeld(orderId)) {
-          // Before anything else is asked of it: whatever became of the order since, MÖVE may hold a part of it.
+        } else if (await checkoutr.wasHeld(orderId, from)) {
+          // One held before the start was another system's. Before anything else is asked of it: whatever became of the order since, MÖVE may hold a part of it.
           stuck(
             'An order was begun before and did not get through. Look it up in MÖVE by the buyer; the log of that run names its reference if MÖVE gave one. Complete it or enter it there, then run this task once with inMoeve, within 48 hours of its beginning',
             { order: number }
@@ -218,7 +233,7 @@ export async function handOverOrders(
         const reason = reasonOf(error);
         if (reason === undefined) throw error;
         done.notSent += 1;
-        if (now.getTime() - Date.parse(order.placedAt) > UNSENT_MS) late += 1;
+        if (!(now.getTime() - Date.parse(order.placedAt) <= UNSENT_MS)) late += 1;
         report('An order was not sent to MÖVE. It is tried again at every run; one entered there by hand is marked with inMoeve', {
           order: number,
           reason,

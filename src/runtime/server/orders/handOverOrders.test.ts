@@ -95,6 +95,7 @@ interface World {
   single?: Record<string, Partial<Order>>;
   /** Orders an earlier run held. */
   held?: string[];
+  heldAt?: string;
   now?: string;
   heldBack?: string[];
   ackRefused?: boolean;
@@ -109,6 +110,7 @@ async function run({
   become = {},
   single = {},
   held = [],
+  heldAt = '2027-02-01T00:00:00Z',
   heldBack = [],
   ackRefused,
   now = '2027-02-01T08:00:00Z',
@@ -136,7 +138,7 @@ async function run({
       return json(200, { order: { ...orders.find(({ orderId }) => orderId === id), ...(isHeld.has(id) && become[id]), ...single[id] } });
     if (action === 'timeline') {
       const type = held.includes(id) ? 'checkoutr.order.handoverStarted' : 'checkoutr.order.placed';
-      return json(200, { entries: [{ type }] });
+      return json(200, { entries: [{ type, at: heldAt }] });
     }
     if (action === 'handover' && !heldBack.includes(id)) isHeld.add(id);
     steps.push(action === 'ack' ? `ack ${id} ${(JSON.parse(String(init.body)) as { reference: string }).reference}` : `${action} ${id}`);
@@ -332,7 +334,32 @@ describe('an order begun before', () => {
   });
 });
 
+describe('an order another system held before the start', () => {
+  it('is marked as done and blocks nothing', async () => {
+    const orders = ['7', '8', '9'].map((number) => order(number, { placedAt: '2026-12-01T00:00:00Z' }));
+    const { steps } = await run({ orders: [...orders, order('1')], held: ['o-7', 'o-8', 'o-9'], heldAt: '2026-12-01T01:00:00Z' });
+    expect(steps).toEqual(['ack o-7 before MÖVE', 'ack o-8 before MÖVE', 'ack o-9 before MÖVE', ...THROUGH]);
+  });
+
+  it('waits for a person where the moment cannot be read', async () => {
+    expect((await run({ orders: [order('1')], held: ['o-1'], heldAt: '' })).steps).toEqual([]);
+  });
+});
+
 describe('an order that cannot be sent', () => {
+  it('is not to be entered by hand when it was shipped after it was held', async () => {
+    const become = { 'o-1': { lines: [line('0001234-02', { fulfilled: 1 })] } };
+    const { text, done } = await run({ orders: [order('1')], become, ackRefused: true });
+    expect(done).toBeInstanceOf(Error);
+    expect(text).toContain('Do not enter it in MÖVE');
+  });
+
+  it('fails the run where its date cannot be read', async () => {
+    const { steps, done } = await run({ orders: [order('2', { placedAt: 'soon' }), order('1')] });
+    expect(done).toBeInstanceOf(Error);
+    expect(steps).toEqual(THROUGH);
+  });
+
   it('fails the run once it is a day old', async () => {
     const orders = [order('1', { lines: [line('own')] })];
     expect((await run({ orders, now: '2027-02-01T23:00:00Z' })).done).toMatchObject({ notSent: 1 });
@@ -362,6 +389,8 @@ describe('the money of an order', () => {
     const orders = [order('1', { captureTiming: 'atShipment' })];
     expect((await run({ orders, single: paid(0) })).steps).toEqual([]);
     expect((await run({ orders, single: paid(1490) })).steps).toEqual(THROUGH);
+    const rest = [order('1', { captureTiming: 'atShipment', lines: half })];
+    expect((await run({ orders: rest, single: paid(990) })).done).toMatchObject({ handedOver: 1 });
   });
 
   it('must add up with cancelled units too', async () => {
@@ -401,6 +430,13 @@ describe('the mapping of a project', () => {
     expect(steps).toEqual([]);
     expect(reasons[0]).toContain(reason);
   });
+});
+
+it('takes no amount from a mapping that is written another way than MÖVE counts', async () => {
+  const mapOrder: MapOrder = ({ contract }) => {
+    contract.head.invoiceAmount = '1490';
+  };
+  expect((await run({ orders: [order('1')], codes: { decimalPoint: true }, mapOrder })).steps).toEqual([]);
 });
 
 describe('a person', () => {
@@ -450,7 +486,6 @@ describe('an order MÖVE would book wrongly', () => {
     ['not complete', { billingAddress: { ...address, lastName: ' ' } }],
     ["buyer's data was erased", { email: undefined, personErased: {} }],
     ['cannot be read', { lines: undefined as never }],
-    ['cannot be read', { placedAt: '2027-99-01' }],
   ])('is not begun: %s', async (reason, over, codes) => {
     const { steps, reasons, done, text } = await run({ orders: [order('1', over), order('2')], codes });
     expect(reasons[0]).toContain(reason);
