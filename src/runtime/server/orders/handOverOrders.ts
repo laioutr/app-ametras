@@ -214,14 +214,24 @@ export async function handOverOrders(
           done.handledByHand += 1;
           // Each by name: a mistyped number takes a paid order off the list for good.
           log.info('An order was marked as done in MÖVE by hand', { order: number, reference: reference || BY_HAND });
-        } else if (await checkoutr.wasHeld(orderId, from)) {
-          // One held before the start was another system's. Before anything else is asked of it: whatever became of the order since, MÖVE may hold a part of it.
+          continue;
+        }
+        const heldAt = await checkoutr.heldAt(orderId);
+        // A moment that cannot be read counts: better a look too many than an order written twice.
+        if (heldAt !== undefined && !(heldAt < from.getTime())) {
+          // Before anything else is asked of it: whatever became of the order since, MÖVE may hold a part of it.
           stuck(
             'An order was begun before and did not get through. Look it up in MÖVE by the buyer; the log of that run names its reference if MÖVE gave one. Complete it or enter it there, then run this task once with inMoeve, within 48 hours of its beginning',
             { order: number }
           );
         } else if (Date.parse(order.placedAt) < from.getTime()) {
           await checkoutr.acknowledge(orderId, BEFORE_START);
+          // Another system's, or one of this app that broke off before the start was moved on.
+          if (heldAt !== undefined) {
+            log.warn('An order from before the start had been begun by a system and is marked as done. If it was this app, look it up in MÖVE', {
+              order: number,
+            });
+          }
           done.beforeStart += 1;
         } else if (isShipped(order)) {
           await checkoutr.acknowledge(orderId, SHIPPED_ELSEWHERE);

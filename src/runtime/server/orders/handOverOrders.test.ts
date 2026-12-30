@@ -239,7 +239,7 @@ describe('an order that goes through', () => {
   });
 
   it('takes the reference of its payment along where MÖVE has room for it', async () => {
-    const paid = (providerReference: string) => ({ 'o-1': { payments: [{ providerReference, captured: eur(1490) }] } });
+    const paid = (providerReference: string) => ({ 'o-1': { payments: [{ providerReference }] } });
     const short = await run({ orders: [order('1')], become: paid('PAY-1') });
     expect(short.values('setMeansOfPayment', 'additionalInformation')).toEqual(['PAY-1']);
     const long = await run({ orders: [order('1')], become: paid('x'.repeat(26)) });
@@ -337,8 +337,10 @@ describe('an order begun before', () => {
 describe('an order another system held before the start', () => {
   it('is marked as done and blocks nothing', async () => {
     const orders = ['7', '8', '9'].map((number) => order(number, { placedAt: '2026-12-01T00:00:00Z' }));
-    const { steps } = await run({ orders: [...orders, order('1')], held: ['o-7', 'o-8', 'o-9'], heldAt: '2026-12-01T01:00:00Z' });
+    const { steps, log } = await run({ orders: [...orders, order('1')], held: ['o-7', 'o-9'], heldAt: '2026-12-01T01:00:00Z' });
     expect(steps).toEqual(['ack o-7 before MÖVE', 'ack o-8 before MÖVE', 'ack o-9 before MÖVE', ...THROUGH]);
+    // It may be one of this app's own that broke off before the start was moved on.
+    expect(log.lines.filter(({ message }) => message.includes('look it up in MÖVE')).map(({ fields }) => fields)).toEqual([{ order: '7' }, { order: '9' }]);
   });
 
   it('waits for a person where the moment cannot be read', async () => {
@@ -384,13 +386,9 @@ describe('the money of an order', () => {
     expect((await run({ orders: [order('1', { lines: half })], single: refunds(500) })).done).toMatchObject({ handedOver: 1 });
   });
 
-  it('holds it back where it is only taken at shipment', async () => {
-    const paid = (captured: number) => ({ 'o-1': { payments: [{ providerReference: null, captured: eur(captured) }] } });
-    const orders = [order('1', { captureTiming: 'atShipment' })];
-    expect((await run({ orders, single: paid(0) })).steps).toEqual([]);
-    expect((await run({ orders, single: paid(1490) })).steps).toEqual(THROUGH);
-    const rest = [order('1', { captureTiming: 'atShipment', lines: half })];
-    expect((await run({ orders: rest, single: paid(990) })).done).toMatchObject({ handedOver: 1 });
+  it('goes over before its money is taken where that happens at shipment', async () => {
+    const single = { 'o-1': { payments: [{ providerReference: null }] } };
+    expect((await run({ orders: [order('1', { paymentState: 'authorized' })], single })).steps).toEqual(THROUGH);
   });
 
   it('must add up with cancelled units too', async () => {

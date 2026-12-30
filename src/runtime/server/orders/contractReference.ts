@@ -9,8 +9,13 @@ export interface ContractNumbers {
 export const referenceOf = ({ numberOfSalesContract, typeOfSalesContract, numberOfCustomer }: ContractNumbers) =>
   `${numberOfSalesContract}-${typeOfSalesContract}-${numberOfCustomer}`;
 
+/** The largest whole number MÖVE takes. */
+const MAX_INT = 2_147_483_647;
+
 export function contractNumbersOf(reference: string): ContractNumbers | undefined {
-  const [, contract, type, customer] = /^(\d+)-(\d+)-(\d+)$/.exec(reference.trim()) ?? [];
-  if (!contract) return undefined;
-  return { numberOfSalesContract: Number(contract), typeOfSalesContract: Number(type), numberOfCustomer: Number(customer) };
+  const numbers = (/^(\d+)-(\d+)-(\d+)$/.exec(reference.trim()) ?? []).slice(1).map(Number);
+  const [numberOfSalesContract, typeOfSalesContract, numberOfCustomer] = numbers;
+  if (!numberOfSalesContract || typeOfSalesContract === undefined || !numberOfCustomer) return undefined;
+  if (numbers.some((number) => number > MAX_INT)) return undefined;
+  return { numberOfSalesContract, typeOfSalesContract, numberOfCustomer };
 }

@@ -1,5 +1,5 @@
-/** `int` and `text` are values; any other shape is a structure of fields, in the order MÖVE expects them. */
-export type Shape = 'int' | 'text' | { readonly [field: string]: Shape };
+/** `int` and `text` are values, `[shape]` is a list; any other shape is a structure of fields, in the order MÖVE expects them. */
+export type Shape = 'int' | 'text' | readonly [Shape] | { readonly [field: string]: Shape };
 
 export interface Operation {
   input: { name: string; shape: Shape };
@@ -143,12 +143,30 @@ export const MOEVE_OPERATIONS = {
       },
     },
   },
+  fetchTenPositionsOfSalesContract002: {
+    input: { name: 'inputFetchTenPositionsOfSalesContract002', shape: { numberOfCustomer: 'int', ...CONTRACT } },
+    output: {
+      name: 'outputFetchTenPositionsOfSalesContract002List',
+      shape: {
+        componentNumber: 'int',
+        dateOfDispatch: 'int',
+        dateOfGoodsReturnedFromCustomer: 'int',
+        itemNumber: 'int',
+        itemVersion: 'int',
+        outputStruct: [{ trackingNumber1: 'text', trackingNumber2: 'text' }],
+        positionNumber: 'int',
+        quantity: 'text',
+        status: 'text',
+      },
+    },
+  },
   checkSalesContractHead: { isWrite: true, input: { name: 'inputCheckSalesContractHead', shape: CONTRACT } },
 } as const satisfies Record<string, Operation>;
 
 type Value<S extends Shape> =
   S extends 'int' ? number
   : S extends 'text' ? string
+  : S extends readonly [infer Element extends Shape] ? Value<Element>[]
   : { -readonly [Field in keyof S]?: S[Field] extends Shape ? Value<S[Field]> : never };
 
 export type OperationName = keyof typeof MOEVE_OPERATIONS;

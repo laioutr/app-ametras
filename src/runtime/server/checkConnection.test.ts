@@ -21,6 +21,15 @@ describe('checkConnection', () => {
     await expect(checkConnection(moeveWith(), productr, checkoutr)).resolves.toEqual({ stockSources: 2, checkoutr: 'connected' });
   });
 
+  it('fails for a Checkoutr token that cannot follow an order for a year', async () => {
+    const fetcher = (async (url: string | URL | Request) => {
+      const since = new URL(String(url)).searchParams.get('updated_since');
+      if (since === null) return json(200, { orders: [], next: null });
+      return json(400, { error: 'updated_since reaches back at most 31 days while the token\u2019s markets narrow the read', field: 'updated_since' });
+    }) as typeof fetch;
+    await expect(checkConnection(moeveWith(), productr, createCheckoutrClient('cka_x', { fetcher }))).rejects.toThrow('for every market');
+  });
+
   it('leaves Checkoutr out while it is not set up', async () => {
     await expect(checkConnection(moeveWith(), productr)).resolves.toMatchObject({ checkoutr: 'not set up' });
   });

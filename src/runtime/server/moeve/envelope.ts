@@ -15,8 +15,11 @@ export interface Session {
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 const escaped = (text: string) => text.replace(/[&<>]/g, (sign) => ENTITIES[sign]!);
 
+const isList = (shape: Shape): shape is readonly [Shape] => Array.isArray(shape);
+
 function written(name: string, value: unknown, shape: Shape): string {
   if (value === undefined) return '';
+  if (isList(shape)) return (value as unknown[]).map((element) => written(name, element, shape[0])).join('');
   if (typeof shape === 'string') {
     if (shape === 'int' && !Number.isSafeInteger(value)) throw new TypeError(`${name} is not a whole number`);
     return `<${name}>${escaped(String(value))}</${name}>`;
@@ -57,6 +60,11 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 const isNil = (value: unknown) => ['true', '1'].includes(String(nodeOf(value)?.['@_nil']));
 
 function read(value: unknown, shape: Shape): unknown {
+  if (isList(shape)) {
+    return listOf(value)
+      .filter((element) => !isNil(element))
+      .map((element) => read(element, shape[0]));
+  }
   if (shape === 'text') return textOf(value);
   if (shape === 'int') {
     const text = textOf(value).trim();
@@ -65,8 +73,8 @@ function read(value: unknown, shape: Shape): unknown {
   const fields = nodeOf(value) ?? {};
   return Object.fromEntries(
     Object.entries(shape)
-      .filter(([field]) => fields[field] !== undefined && !isNil(fields[field]))
-      .map(([field, of]) => [field, read(listOf(fields[field])[0], of)])
+      .filter(([field, of]) => fields[field] !== undefined && (isList(of) || !isNil(fields[field])))
+      .map(([field, of]) => [field, read(isList(of) ? fields[field] : listOf(fields[field])[0], of)])
   );
 }
 

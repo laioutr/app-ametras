@@ -66,7 +66,7 @@
       },
       {
         "label": "Orders",
-        "description": "An Owner issues the token in Checkoutr under API access, with the scopes orders:read, orders.pii:read, orders:ack and orders:handover, and no others. The names, addresses and emails of the buyers go to MÖVE. The test shows that Checkoutr accepts the token, not that it has every scope.",
+        "description": "An Owner issues the token in Checkoutr under API access, to a system added for every market, with the scopes orders:read, orders.pii:read, orders:ack, orders:handover and fulfilments:write, and no others. The names, addresses and emails of the buyers go to MÖVE. The test shows that Checkoutr accepts the token, not that it has every scope.",
         "fields": [
           {
             "name": "checkoutrToken",

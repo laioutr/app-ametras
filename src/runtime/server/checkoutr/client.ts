@@ -53,8 +53,6 @@ export interface Order {
   placedAt: string;
   currency: string;
   market: { localeChain?: string[] };
-  /** `atShipment`: handed over before its money is taken. */
-  captureTiming?: string;
   pricesIncludeTax: boolean;
   totals: { total: Money };
   lines: OrderLine[];
@@ -69,11 +67,15 @@ export interface Order {
   personErased?: object;
   reports: { kind: string; tracking: string[] }[];
   /** Only with one order read alone. */
-  payments?: { providerReference: string | null; captured: Money }[];
+  payments?: { providerReference: string | null }[];
   /** Only with one order read alone. */
   refunds?: { amount: Money; state: string }[];
-  /** This app's own; null while it has not acknowledged the order. */
-  acknowledgement?: object | null;
+  /** This app's own; null while it has not acknowledged the order. Not among the waiting orders. */
+  acknowledgement?: { reference: string } | null;
+  /** What became of its payment, whatever was shipped. */
+  paymentState?: string;
+  /** Only with the orders by their last change. */
+  updatedAt?: string;
 }
 
 export interface LineQuantity {
@@ -90,10 +92,12 @@ export interface Fulfilment {
 export interface CheckoutrClient {
   /** The orders waiting to be handed over, a page at a time, oldest first. */
   waitingOrders(): AsyncGenerator<Order[]>;
+  /** The orders whose payment or state changed since then, which an acknowledgement or a further part of a shipment does not, acknowledged or not, a page at a time, longest ago first. */
+  changedOrders(since: Date): AsyncGenerator<Order[]>;
   /** Undefined where the token reaches no such order. */
   order(orderId: string): Promise<Order | undefined>;
-  /** Whether a system began to take the order over at or after `since`. */
-  wasHeld(orderId: string, since: Date): Promise<boolean>;
+  /** When a system last began to take the order over, in milliseconds: undefined where none did, NaN where it cannot be read. */
+  heldAt(orderId: string): Promise<number | undefined>;
   /** From now the buyer can no longer cancel the order. False: it is no longer to be sent. */
   hold(orderId: string): Promise<boolean>;
   /** The order was taken over under this number, and is not handed over again. */
@@ -108,6 +112,9 @@ const MAX_PAGES = 5000;
 
 /** On an order's timeline once a system held it. */
 const HANDOVER_STARTED = 'checkoutr.order.handoverStarted';
+
+/** The filter by an order's last change. */
+const SINCE = 'updated_since';
 
 /** The order's state no longer takes the write. */
 const WRONG_STATE = 'order state';
@@ -134,18 +141,31 @@ export function createCheckoutrClient(token: string, options: ApiOptions = {}): 
   const post = async (orderId: string, action: string, body?: object, key?: string) =>
     read(await call('POST', `orders/${encodeURIComponent(orderId)}/${action}`, body, key ? { 'idempotency-key': key } : undefined));
 
+  async function* pages(filter: Record<string, string> = {}) {
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const query = new URLSearchParams({ ...filter, limit: String(PAGE), ...(cursor && { cursor }) });
+      const { orders, next, more } = read(await call('GET', `orders?${query}`));
+      if (!Array.isArray(orders)) throw unreadable();
+      yield orders as Order[];
+      // By their last change, even the last page names where to go on another day.
+      if (typeof next !== 'string' || more === false) return;
+      cursor = next;
+    }
+    throw new CheckoutrError('Checkoutr did not come to an end of the orders.');
+  }
+
   return {
-    async *waitingOrders() {
-      let cursor: string | undefined;
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const query = new URLSearchParams({ limit: String(PAGE), ...(cursor && { cursor }) });
-        const { orders, next } = read(await call('GET', `orders?${query}`));
-        if (!Array.isArray(orders)) throw unreadable();
-        yield orders as Order[];
-        if (typeof next !== 'string') return;
-        cursor = next;
+    waitingOrders: () => pages(),
+    async *changedOrders(since) {
+      try {
+        yield* pages({ [SINCE]: since.toISOString() });
+      } catch (error) {
+        if (!(error instanceof CheckoutrRefusal && error.reason.includes(SINCE))) throw error;
+        throw new CheckoutrError(
+          'The Checkoutr token reaches some markets only, and with such a one orders cannot be followed for longer than a month. Issue one of a system added for every market.'
+        );
       }
-      throw new CheckoutrError('Checkoutr did not come to an end of the orders.');
     },
     async order(orderId) {
       const answer = await call('GET', `orders/${encodeURIComponent(orderId)}`);
@@ -154,13 +174,13 @@ export function createCheckoutrClient(token: string, options: ApiOptions = {}): 
       if (typeof order !== 'object' || order === null) throw unreadable();
       return order as Order;
     },
-    async wasHeld(orderId, since) {
+    async heldAt(orderId) {
       const { entries } = read(await call('GET', `orders/${encodeURIComponent(orderId)}/timeline`));
       if (!Array.isArray(entries)) throw unreadable();
-      return (entries as { type?: unknown; at?: unknown }[]).some(
-        // A moment that cannot be read counts: better a look too many than an order written twice.
-        ({ type, at }) => type === HANDOVER_STARTED && !(Date.parse(String(at)) < since.getTime())
-      );
+      const moments = (entries as { type?: unknown; at?: unknown }[])
+        .filter(({ type }) => type === HANDOVER_STARTED)
+        .map(({ at }) => Date.parse(String(at)));
+      return moments.length > 0 ? Math.max(...moments) : undefined;
     },
     async hold(orderId) {
       try {

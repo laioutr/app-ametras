@@ -1,14 +1,11 @@
 import { z } from 'zod/v4';
 import { useNitroApp, useRuntimeConfig } from '#imports';
-import { createCheckoutrClient } from '../checkoutr/client';
 import { defineAmetras } from '../middleware/defineAmetras';
-import { moeveAccessOf } from '../moeve/access';
-import { createMoeveClient } from '../moeve/client';
 import { handOverOrders } from '../orders/handOverOrders';
 import { orderCodesOf } from '../orders/orderCodes';
+import { ordersAccessOf } from '../orders/ordersAccess';
 import { pairsIn } from '../orders/pairs';
 import { startOfOrders } from '../orders/startOfOrders';
-import { settingsIfSet } from '../settings';
 
 export default defineAmetras.task({
   name: 'hand-over-orders',
@@ -27,30 +24,27 @@ export default defineAmetras.task({
   timeout: '1h',
   retries: 0,
   concurrency: { max: 1, whenFull: 'skip' },
-  run: async ({ inMoeve }, { log, signal }) => {
-    const settings = settingsIfSet(useRuntimeConfig(), log);
-    if (!settings) return undefined;
-    if (!settings.checkoutrToken || !settings.checkoutrOrdersFrom) {
-      log.info('No orders are handed over: the settings name no Checkoutr token or no day to begin');
+  run: async ({ inMoeve }, ctx) => {
+    const access = ordersAccessOf(useRuntimeConfig(), ctx);
+    if (!access) return undefined;
+    const { clients, settings } = access;
+    if (!settings.checkoutrOrdersFrom) {
+      ctx.log.info('No orders are handed over: the settings name no day to begin');
       return undefined;
     }
     const from = startOfOrders(settings.checkoutrOrdersFrom);
     if (from.getTime() > Date.now()) {
-      log.info('No orders are handed over yet', { from: from.toISOString() });
+      ctx.log.info('No orders are handed over yet', { from: from.toISOString() });
       return undefined;
     }
     const { hooks } = useNitroApp();
-    const clients = {
-      moeve: createMoeveClient(moeveAccessOf(settings), { signal }),
-      checkoutr: createCheckoutrClient(settings.checkoutrToken, { signal }),
-    };
-    const done = await handOverOrders(clients, log, {
+    const done = await handOverOrders(clients, ctx.log, {
       from,
       codes: orderCodesOf(settings),
       inMoeve: pairsIn(inMoeve),
       mapOrder: (context) => hooks.callHook('ametras:order', context),
     });
-    log.info('Orders handed over', done);
+    ctx.log.info('Orders handed over', done);
     return done;
   },
 });

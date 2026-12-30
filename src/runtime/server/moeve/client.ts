@@ -10,6 +10,8 @@ const TIMEOUT_MS = 30_000;
 const NOTHING_FOUND: ReadonlySet<number> = new Set([18, 317, 1411, 1798, 2536]);
 /** MÖVE's code for having given up on the request by itself. */
 const GAVE_UP = 9999;
+/** Far more than any list holds. */
+const MAX_PARTS = 1000;
 /** What marks the last position of a sales contract. */
 const LAST = '*LAST';
 
@@ -33,6 +35,8 @@ export interface MoeveClient {
   signIn(options?: { anew?: boolean }): Promise<string>;
   /** Asks one operation in the session. `isLast` closes the positions of a sales contract. */
   ask<Name extends OperationName>(name: Name, input: InputOf<Name>, options?: { isLast?: boolean }): Promise<OutputOf<Name>[]>;
+  /** The whole of a list MÖVE hands out in parts. */
+  askAll<Name extends OperationName>(name: Name, input: InputOf<Name>): Promise<OutputOf<Name>[]>;
 }
 
 /** The web service MÖVE offers shops. No message names its address or headers: they may hold an access. */
@@ -83,12 +87,12 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
         words.join('; ')
       );
     }
-    return answer.rows as OutputOf<Name>[];
+    return { rows: answer.rows as OutputOf<Name>[], loopId: answer.loopId };
   }
 
   let session: Promise<string> | undefined;
   async function openSession() {
-    const [opened] = await call('fetchSessionId', { userName: access.userName });
+    const [opened] = (await call('fetchSessionId', { userName: access.userName })).rows;
     if (!opened?.sessionId?.trim()) throw new MoeveError('MÖVE opened no session. Check the user name and the company number.');
     return opened.sessionId;
   }
@@ -104,7 +108,20 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
 
   return {
     signIn,
-    ask: async (name, input, { isLast = false } = {}) => call(name, input, { sessionId: await signIn(), ...(isLast && { loopId: LAST }) }),
+    ask: async (name, input, { isLast = false } = {}) =>
+      (await call(name, input, { sessionId: await signIn(), ...(isLast && { loopId: LAST }) })).rows,
+    async askAll(name, input) {
+      const rows: OutputOf<typeof name>[] = [];
+      let loopId: string | undefined;
+      for (let part = 0; part < MAX_PARTS; part += 1) {
+        const answer = await call(name, input, { sessionId: await signIn(), ...(loopId !== undefined && { loopId }) });
+        rows.push(...answer.rows);
+        if (answer.loopId === undefined) return rows;
+        if (answer.loopId === loopId) break;
+        loopId = answer.loopId;
+      }
+      throw new MoeveError(`MÖVE did not come to an end of ${name}.`);
+    },
     echoes: async (text) => echoOf(await post('get_echo', echoRequestOf(text))) === text,
   };
 }

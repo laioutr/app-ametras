@@ -1,5 +1,6 @@
 import { type Article, articleOf } from './article';
 import { grossOf, unitPrices } from './grossAmounts';
+import { digitsOf } from './moeveAmount';
 import { Unsendable } from './unsendable';
 import type { Order, OrderAddress } from '../checkoutr/client';
 import type { InputOf } from '../moeve/operations';
@@ -144,11 +145,6 @@ export function salesContractOf(order: Order, codes: OrderCodes, now: Date): Sal
     throw new Unsendable('its lines and shipping do not add up to its total');
   }
 
-  const captured = (order.payments ?? []).reduce((sum, payment) => sum + payment.captured.amount, 0);
-  // MÖVE would book it as paid, and nothing tells Checkoutr of the shipment yet that takes the money.
-  if (order.captureTiming === 'atShipment' && captured < total) {
-    throw new Unsendable('its payment is only taken at shipment, which this app does not report yet');
-  }
   const refunded = (order.refunds ?? []).reduce((sum, { state, amount }) => (state === 'failed' ? sum : sum + amount.amount), 0);
   if (refunded > cancelled) throw new Unsendable('more was given back than its cancelled units');
 
@@ -223,10 +219,6 @@ export function salesContractOf(order: Order, codes: OrderCodes, now: Date): Sal
   };
 }
 
-/** An amount in its smallest unit, or NaN where it is not written the way MÖVE counts. */
-const digitsOf = (amount = '', { decimalPoint }: OrderCodes) =>
-  (decimalPoint ? /^-?\d+\.\d{2}$/ : /^-?\d+$/).test(amount) ? Number(amount.replace('.', '')) : Number.NaN;
-
 /** That a contract a project changed can be written whole, and still adds up. */
 export function checkContract({ head, positions, payment }: SalesContract, codes: OrderCodes) {
   if (positions.length === 0) throw new Unsendable("the project's own mapping left no position");
@@ -236,10 +228,10 @@ export function checkContract({ head, positions, payment }: SalesContract, codes
   if (wrong) throw new Unsendable("the project's own mapping made a number that is not whole");
   // A quantity has two decimals.
   const sum = positions.reduce(
-    (total, { quantity, unitPrice }) => total + (digitsOf(quantity, codes) * digitsOf(unitPrice, codes)) / 100,
+    (total, { quantity, unitPrice }) => total + (digitsOf(quantity, codes.decimalPoint) * digitsOf(unitPrice, codes.decimalPoint)) / 100,
     0
   );
-  if (sum !== digitsOf(head.invoiceAmount, codes) || sum !== digitsOf(payment.amount, codes)) {
+  if (sum !== digitsOf(head.invoiceAmount, codes.decimalPoint) || sum !== digitsOf(payment.amount, codes.decimalPoint)) {
     throw new Unsendable('its positions do not add up to its invoice and its payment');
   }
 }
