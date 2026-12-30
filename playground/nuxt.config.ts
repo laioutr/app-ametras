@@ -1,25 +1,26 @@
-import { existsSync, readFileSync } from 'node:fs';
-import placeholderRc from './fixtures/laioutrrc.json';
+import { fileURLToPath } from 'node:url';
 import srcModule from '../src/module';
-
-const rcPath = new URL('../laioutrrc.json', import.meta.url);
-
-// Until `pnpm rc:fetch` has written your project's configuration, the playground runs on a
-// placeholder project, so a fresh clone and CI start without one.
-const laioutrrc = existsSync(rcPath) ? JSON.parse(readFileSync(rcPath, 'utf8')) : placeholderRc;
-
-// Disable project secret key for playground
-laioutrrc.laioutr.projectSecretKey = false;
 
 export default defineNuxtConfig({
   modules: [
+    // @ts-expect-error ModuleOptions type doesn't match
     srcModule,
     '@laioutr-core/frontend-core',
-    '@laioutr-core/devtools',
   ],
-  laioutr: {
-    laioutrrc,
+  alias: {
+    '@laioutr/app-ametras': fileURLToPath(new URL('../src', import.meta.url)),
   },
-  devtools: { enabled: true },
-  compatibilityDate: '2025-09-11',
+  // From the environment, so no access is ever written into this file.
+  '@laioutr/app-ametras': {
+    moeveUrl: process.env.MOEVE_URL,
+    moeveCompanyId: process.env.MOEVE_COMPANY_ID,
+    moeveUserName: process.env.MOEVE_USER_NAME,
+    moeveHeaderName: process.env.MOEVE_HEADER_NAME,
+    moeveHeaderValue: process.env.MOEVE_HEADER_VALUE,
+    productrToken: process.env.PRODUCTR_TOKEN,
+    checkoutrToken: process.env.CHECKOUTR_TOKEN,
+  },
+  telemetry: false,
+  future: { compatibilityVersion: 4 },
+  compatibilityDate: '2024-11-11',
 });

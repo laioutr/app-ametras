@@ -1,121 +1,53 @@
-/* eslint-disable @typescript-eslint/no-empty-object-type */
 import { createResolver, defineNuxtModule, installModule } from '@nuxt/kit';
-import { defu } from 'defu';
 import { registerLaioutrApp } from '@laioutr-core/kit';
-import type { Nuxt } from '@nuxt/schema';
+import type { AmetrasSettings } from './runtime/server/settings';
+import type { NuxtModule } from '@nuxt/schema';
 import { name, version } from '../package.json';
 
-/**
- * The options the module adds to the nuxt.config.ts.
- */
-export interface ModuleOptions {}
+export type ModuleOptions = Partial<AmetrasSettings>;
 
-/**
- * The config the module adds to nuxt.runtimeConfig.public['my-laioutr-app']
- */
-export interface RuntimeConfigModulePublic {}
-
-/**
- * The config the module adds to nuxt.runtimeConfig['my-laioutr-app']
- */
-export interface RuntimeConfigModulePrivate extends ModuleOptions {}
-
-export default defineNuxtModule<ModuleOptions>({
-  meta: {
-    name,
-    version,
-    configKey: name, // configKey must match package name
-  },
-  // Default configuration options of the Nuxt module
+const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
+  meta: { name, version, configKey: name },
   defaults: {},
-  async setup(_options, nuxt) {
+  async setup(options, nuxt) {
     const { resolve } = createResolver(import.meta.url);
-    const resolveRuntimeModule = (path: string) => resolve('./runtime', path);
-
     nuxt.options.build.transpile.push(resolve('./runtime'));
 
-    // Runtime configuration for this module
-    // These two statements can be removed if you don't provide a runtime config
-    nuxt.options.runtimeConfig[name] = defu(nuxt.options.runtimeConfig[name] as Parameters<typeof defu>[0], _options);
-    nuxt.options.runtimeConfig.public[name] = defu(nuxt.options.runtimeConfig.public[name] as Parameters<typeof defu>[0], _options);
+    // Private runtime config only: no access may reach a browser.
+    nuxt.options.runtimeConfig[name] = {
+      moeveUrl: options.moeveUrl ?? '',
+      moeveCompanyId: String(options.moeveCompanyId ?? ''),
+      moeveUserName: options.moeveUserName ?? '',
+      moeveHeaderName: options.moeveHeaderName ?? '',
+      moeveHeaderValue: options.moeveHeaderValue ?? '',
+      productrToken: options.productrToken ?? '',
+      moeveStockStores: options.moeveStockStores ?? '',
+      checkoutrToken: options.checkoutrToken ?? '',
+      checkoutrOrdersFrom: options.checkoutrOrdersFrom ?? '',
+      moeveStore: String(options.moeveStore ?? ''),
+      moeveCurrency: options.moeveCurrency ?? '',
+      moeveDecimalPoint: options.moeveDecimalPoint === true,
+      moeveCountries: options.moeveCountries ?? '',
+      moevePayments: options.moevePayments ?? '',
+      moeveDeliveries: options.moeveDeliveries ?? '',
+      moeveSalutation: String(options.moeveSalutation ?? ''),
+      moeveDeliveryKey: String(options.moeveDeliveryKey ?? ''),
+      moevePriceCode: String(options.moevePriceCode ?? ''),
+      moevePlanningCode: String(options.moevePlanningCode ?? ''),
+      moeveCode1: options.moeveCode1 ?? '',
+      moeveShippingArticle: options.moeveShippingArticle ?? '',
+      moeveShippingPriceCode: String(options.moeveShippingPriceCode ?? ''),
+      moeveInformationType: String(options.moeveInformationType ?? ''),
+    } satisfies AmetrasSettings;
 
-    // Apply runtime config types for this module
-    applyRuntimeConfigTypes(nuxt);
+    await registerLaioutrApp({ name, version, taskDirs: [resolve('./runtime/server/tasks')] });
 
-    // Setup TypeScript configuration for the module during development.
-    // This makes type checking respect server and client separation within the module.
-    applyTypeScriptConfig(nuxt, resolve);
-
-    await registerLaioutrApp({
-      name,
-      version,
-      orchestrDirs: [resolveRuntimeModule('server/orchestr')],
-      sections: [resolveRuntimeModule('app/sections')],
-      blocks: [resolveRuntimeModule('app/blocks')],
-    });
-
-    // Install peer-dependency modules only on prepare-step.
-    // This makes auto-imports and import-aliases work. Remove any modules you might not need.
-    if (nuxt.options._prepare) {
-      await installModule('@nuxt/image');
-      await installModule('@laioutr-core/frontend-core');
-      await installModule('@laioutr-core/orchestr');
-      await installModule('@laioutr-app/ui');
-    }
-
-    // Shared
-    // Imports and other stuff which is shared between client and server
-
-    // Client
-    // Add plugins, composables, etc.
-
-    // Server
-    // Add server-only imports, etc.
+    // Only for this package's own types: a project brings frontend-core itself.
+    if (nuxt.options._prepare) await installModule('@laioutr-core/frontend-core');
   },
 });
 
-const applyRuntimeConfigTypes = (nuxt: Nuxt) => {
-  const { resolve } = createResolver(import.meta.url);
-  const typed = (config: unknown, type: string) => ({
-    ...(config as Record<string, unknown>),
-    $schema: { tsType: `import(${JSON.stringify(resolve('./module'))}).${type}` },
-  });
+export default module;
 
-  nuxt.hook('app:templates', (app) => {
-    const index = app.templates.findIndex((template) => template.filename === 'types/schema.d.ts');
-    const schema = app.templates[index];
-    const getContents = schema?.getContents;
-    if (!schema || !getContents) return;
-    app.templates[index] = {
-      ...schema,
-      getContents: (data) => {
-        const { runtimeConfig } = data.nuxt.options;
-        const options = Object.create(data.nuxt.options, {
-          runtimeConfig: {
-            value: {
-              ...runtimeConfig,
-              [name]: typed(runtimeConfig[name], 'RuntimeConfigModulePrivate'),
-              public: { ...runtimeConfig.public, [name]: typed(runtimeConfig.public[name], 'RuntimeConfigModulePublic') },
-            },
-          },
-        });
-        return getContents({ ...data, nuxt: Object.create(data.nuxt, { options: { value: options } }) });
-      },
-    };
-  });
-};
-
-const applyTypeScriptConfig = (nuxt: Nuxt, resolve: (...path: string[]) => string) => {
-  if (nuxt.options._prepare && nuxt.options.rootDir === resolve('..')) {
-    const serverRuntime = resolve('./runtime/server');
-    nuxt.hook('prepare:types', ({ tsConfig }) => {
-      tsConfig.exclude = [...(tsConfig.exclude ?? []), serverRuntime, resolve('../playground')];
-    });
-    nuxt.hook('nitro:init', (nitro) => {
-      nitro.hooks.hook('types:extend', ({ tsConfig }) => {
-        if (!tsConfig) return;
-        tsConfig.include = [...(tsConfig.include ?? []).filter((path) => !path.endsWith('**/*')), serverRuntime];
-      });
-    });
-  }
-};
+// The hook `ametras:order` a project maps its orders with, typed for its server plugins.
+export type { MapOrder, Order, SalesContract } from './runtime/server/hooks';

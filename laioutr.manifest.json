@@ -1,0 +1,197 @@
+{
+  "configSettings": {
+    "placement": "environment",
+    "menu": {
+      "label": "Ametras MÖVE",
+      "icon": "LuPlug"
+    },
+    "sections": [
+      {
+        "label": "MÖVE",
+        "description": "Where MÖVE's shop web service answers, and as whom the shop asks. There is no Test here, because the address differs for every retailer: deploy and run the task ametras.check-connection.",
+        "fields": [
+          {
+            "name": "moeveUrl",
+            "type": "text",
+            "label": "MÖVE address",
+            "required": true,
+            "description": "The address of the web service, or of the gateway in front of it. It must begin with https://, because the names and addresses of buyers go there."
+          },
+          {
+            "name": "moeveCompanyId",
+            "type": "text",
+            "label": "MÖVE company number",
+            "required": true,
+            "description": "The number of the company the shop trades under, such as 1."
+          },
+          {
+            "name": "moeveUserName",
+            "type": "text",
+            "label": "MÖVE user name",
+            "required": true
+          },
+          {
+            "name": "moeveHeaderName",
+            "type": "text",
+            "label": "Gateway header",
+            "description": "The name of the header your gateway asks for, such as x-api-key. Leave it empty if it asks for none."
+          },
+          {
+            "name": "moeveHeaderValue",
+            "type": "secret",
+            "label": "Gateway header value"
+          }
+        ]
+      },
+      {
+        "label": "Productr",
+        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras and the scopes files:read, files:write, products:read, stock:read and stock:write. The test shows that Productr accepts the token, not that it has every scope.",
+        "fields": [
+          {
+            "name": "productrToken",
+            "type": "secret",
+            "label": "API token",
+            "required": true
+          }
+        ],
+        "test": {
+          "hosts": ["api.laioutr.cloud"],
+          "method": "GET",
+          "url": "https://api.laioutr.cloud/pim/v1/api/file-columns",
+          "headers": {
+            "Authorization": "Bearer {{productrToken}}"
+          },
+          "expect": "locales"
+        }
+      },
+      {
+        "label": "Orders",
+        "description": "An Owner issues the token in Checkoutr under API access, to a system added for every market, with the scopes orders:read, orders.pii:read, orders:ack, orders:handover and fulfilments:write, and no others. The names, addresses and emails of the buyers go to MÖVE. The test shows that Checkoutr accepts the token, not that it has every scope.",
+        "fields": [
+          {
+            "name": "checkoutrToken",
+            "type": "secret",
+            "label": "Checkoutr token"
+          },
+          {
+            "name": "checkoutrOrdersFrom",
+            "type": "text",
+            "label": "Orders from",
+            "description": "The day from which orders go to MÖVE, such as 2027-01-15; it begins at midnight UTC. Orders placed before are marked as done in Checkoutr for good and never sent, so choose it with care. While it is empty, no orders are handed over."
+          }
+        ],
+        "test": {
+          "hosts": ["api.laioutr.cloud"],
+          "method": "GET",
+          "url": "https://api.laioutr.cloud/checkoutr/v1/process/orders?limit=1",
+          "headers": {
+            "Authorization": "Bearer {{checkoutrToken}}"
+          },
+          "expect": "orders"
+        }
+      },
+      {
+        "label": "Stock",
+        "description": "What MÖVE can sell goes to the stock sources of Productr every 15 minutes. The task ametras.check-connection names a source Productr does not have.",
+        "fields": [
+          {
+            "name": "moeveStockStores",
+            "type": "text",
+            "label": "Stores with stock",
+            "description": "Which of MÖVE's stores fill which stock source, each source by its key in Productr: 501=default, 502=showroom. Stores of the same source are added up. S501=default takes storehouse S of store 501 alone. While it is empty, no stock is taken over."
+          }
+        ]
+      },
+      {
+        "label": "How MÖVE books an order",
+        "description": "The codes of your MÖVE; ask whoever looks after it. They are needed once orders are handed over. The task ametras.check-connection names what is missing.",
+        "fields": [
+          {
+            "name": "moeveStore",
+            "type": "text",
+            "label": "Store",
+            "description": "The number of the store the shop's orders are booked to."
+          },
+          {
+            "name": "moeveCountries",
+            "type": "text",
+            "label": "Countries",
+            "description": "MÖVE's code of each country you deliver to: DE=D, AT=A."
+          },
+          {
+            "name": "moevePayments",
+            "type": "text",
+            "label": "Payment methods",
+            "description": "MÖVE's means of payment for each payment method of your checkout: card=KK, paypal=PP."
+          },
+          {
+            "name": "moeveDeliveries",
+            "type": "text",
+            "label": "Shipping methods",
+            "description": "MÖVE's delivery code for each shipping method of your checkout: standard=C. Orders the buyer collects (H, Z) are not handed over yet."
+          },
+          {
+            "name": "moeveDeliveryKey",
+            "type": "text",
+            "label": "Delivery key",
+            "description": "The number of MÖVE's type of delivery."
+          },
+          {
+            "name": "moeveSalutation",
+            "type": "text",
+            "label": "Salutation",
+            "description": "The number of the salutation for a buyer whose salutation is not known: the checkout does not ask for it."
+          },
+          {
+            "name": "moevePriceCode",
+            "type": "text",
+            "label": "Price code",
+            "description": "The price code of an order's positions."
+          },
+          {
+            "name": "moevePlanningCode",
+            "type": "text",
+            "label": "Planning code",
+            "description": "Only if your MÖVE needs it."
+          },
+          {
+            "name": "moeveCode1",
+            "type": "text",
+            "label": "Code 1",
+            "description": "Only if your MÖVE needs it."
+          },
+          {
+            "name": "moeveShippingArticle",
+            "type": "text",
+            "label": "Shipping article",
+            "description": "The article shipping costs are booked as, written 0001234-01. Without it an order with shipping costs is not handed over."
+          },
+          {
+            "name": "moeveShippingPriceCode",
+            "type": "text",
+            "label": "Price code of shipping",
+            "description": "1 while it is empty."
+          },
+          {
+            "name": "moeveInformationType",
+            "type": "text",
+            "label": "Type of information",
+            "description": "1 while it is empty."
+          },
+          {
+            "name": "moeveCurrency",
+            "type": "text",
+            "label": "Currency",
+            "description": "The currency your MÖVE trades in; EUR while it is empty. Orders in another one are not handed over."
+          },
+          {
+            "name": "moeveDecimalPoint",
+            "type": "checkbox",
+            "label": "Amounts with a decimal point",
+            "description": "On if your MÖVE writes 19.99 where others write 1999. A wrong choice books amounts a hundred times too high or too low, so compare the first order."
+          }
+        ]
+      }
+    ]
+  }
+}

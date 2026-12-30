@@ -1,112 +1,126 @@
-<!--
-Get your module up and running quickly.
+# @laioutr/app-ametras
 
-Find and replace all on all files (CMD+SHIFT+F):
-- Name: My Laioutr App
-- Package name: my-laioutr-app
-- Description: My new Laioutr App
--->
+Connects Ametras MÖVE to a [Laioutr](https://laioutr.com) project. It is one package: its settings and its tasks, which run
+on Laioutr Cloud. There is no service, database or admin of its own.
 
-# My Laioutr App
+**In the making.** So far it hands Checkoutr's orders over to MÖVE, takes their shipments back and brings MÖVE's stock into
+Productr. Nothing of it has run against a real MÖVE yet.
 
-[![Laioutr][laioutr-src]][laioutr-href]
-[![npm version][npm-version-src]][npm-version-href]
-[![npm downloads][npm-downloads-src]][npm-downloads-href]
-[![License][license-src]][license-href]
-[![Nuxt][nuxt-src]][nuxt-href]
+## Setting it up
 
-My new [Laioutr](https://laioutr.com) App for doing amazing things using Nuxt.
+1. Install the app in an environment on Laioutr Cloud. Tasks run nowhere else.
+2. Fill in its settings under the environment's Configuration and deploy.
+3. Open Tasks and run `ametras.check-connection`. It changes nothing on any side and names what does not answer.
 
-See [laioutr.com](https://laioutr.com) for more information about Laioutr.
+## Stock
 
-- [✨ &nbsp;Release Notes](/CHANGELOG.md)
-  <!-- - [🏀 Online playground](https://stackblitz.com/github/your-org/my-laioutr-app?file=playground%2Fapp.vue) -->
-  <!-- - [📖 &nbsp;Documentation](https://example.com) -->
+`ametras.sync-stock` runs every 15 minutes once the settings name **Stores with stock**. It asks MÖVE what it can sell of
+every variant in Productr whose SKU is an article (`0001234-01`), and writes what differs into the stock source of the
+store.
 
-## Features
+- **The last write counts**: a quantity a person set in Productr at such a source is overwritten.
+- Only whole units are counted, and none below zero. An article MÖVE does not know in a store it does know has none left.
+- **Fill the source `default`.** Productr takes what an order ships off that source, whichever this task fills.
+- **Up to about 10,000 products.** Productr is asked for the variants of each product, so a run takes about a minute for every
+  600 of them, of the calls all systems of the project share. A run that takes longer skips the next one; one that does not
+  get through in 40 minutes fails and says so. Thousands of articles MÖVE does not know take longer still, as it is asked
+  again for them one by one.
+- **What a store fills stays as it is when MÖVE has no stock of any article there**, as after a mistyped number, and the run
+  fails so that you hear of it. When MÖVE stops answering, the run ends and what it has not
+  reached stays as it is.
+- **An article MÖVE refuses to answer for, one whose quantity cannot be read and one Productr refuses keep their stock**, and
+  every run fails until that is settled. The log names them, 50 for each reason.
+- **Sell by this stock only while the orders go to MÖVE.** Its quantity does not know them otherwise.
+- **Productr keeps an open order's units back until they are shipped.** Where MÖVE takes them off as well, a little less is
+  sold than there is until then. Whether it does has to be seen on a real MÖVE.
+- The Productr token needs the scopes `files:read`, `files:write`, `products:read`, `stock:read` and `stock:write`.
 
-<!-- Highlight some of the features your module provide here -->
+## Orders
 
-- ⛰ &nbsp;Foo
-- 🚠 &nbsp;Bar
-- 🌲 &nbsp;Baz
+`ametras.hand-over-orders` runs every 5 minutes once the settings hold a Checkoutr token and **Orders from**. It takes the
+paid orders placed since then and books each as a sales contract: a guest customer, the contract's head, the delivery
+address where it differs, the positions, the payment and MÖVE's own final check.
 
-## Quick Setup
+- **An article is found by the variant's SKU in Productr**, which must be MÖVE's article and version: `0001234-01`.
+- **Prices are what the buyer paid**, tax included and discounts taken off. Shipping costs are a position of the article in
+  the settings.
+- **An order MÖVE would book wrongly is not begun**: a name, street or city over 30 letters, a letter MÖVE cannot store, an
+  article or a code that is missing, several delivery addresses, another currency, a refund beyond its cancelled units. The log says why, and the next run tries again.
+- **Not handed over yet**: orders the buyer collects. The checkout asks for no salutation, so every buyer gets the one in the
+  settings. The reference of a payment goes along up to 25 characters, all MÖVE stores.
+- **Money taken at shipment**: MÖVE books such an order as paid at once, and Checkoutr takes the money when the shipment
+  arrives there: of a card all of it, with the first parcel. An authorisation ends after some days, so do not sell goods with
+  long delivery times this way.
 
-Requires Node.js 22.12 or newer and pnpm 10 or newer. The committed `.npmrc` maps the Laioutr scopes to [npm.laioutr.cloud](https://npm.laioutr.cloud).
+### An order that waits for a person
 
-1. `npm login --registry https://npm.laioutr.cloud` — once per machine; the token goes to your user `~/.npmrc`. See the [Laioutr NPM Guide](https://docs.laioutr.com/cockpit/project-settings/npm).
-2. `pnpm install`
-3. `pnpm rc:fetch -p <organization slug>/<project slug> -s <project secret key>` — writes `laioutrrc.json` with your project's configuration. Until then, the playground runs on placeholder content from `playground/fixtures/laioutrrc.json`.
-   The playground installs every app listed in its `apps`, so add the ones your project uses besides `@laioutr-app/ui`: `pnpm add -D <package>`.
-4. `pnpm dev` — starts the playground on http://localhost:3000.
+MÖVE can neither take an order back nor recognise one it has. So an order that broke off is **never sent a second time**: the run fails, and its log names the order, how far it came and, if MÖVE gave one, the reference
+`contract-type-customer`. Once three orders wait, no further one is begun.
 
-That's it! You can now use My Laioutr App in your [Laioutr Frontend](https://laioutr.com) ✨
+Look the order up in MÖVE, then run the task once by hand:
 
-You can find a thorough guide on getting started with Laioutr development in our [developer guide](https://docs.laioutr.com/getting-started/next-steps/local-setup).
+| In MÖVE         | Do                                      | Input                                                                   |
+| --------------- | --------------------------------------- | ----------------------------------------------------------------------- |
+| It is there     | complete it from the step the log names | `inMoeve`: `1001=9001-1-501`                                            |
+| It is not there | enter it there yourself                 | `inMoeve`: the same, or `1001` alone if its status need not be followed |
 
-## Linting and Formatting
+A run started while the scheduled one is at work is skipped: start it again a minute later. Several orders are written with
+commas between them. Check each number: an order marked this way is off the list for good; the
+log names each. **Do it within 48 hours.** Checkoutr keeps an order from being cancelled only that long, and one refunded
+whole after it is no longer handed out, so nothing reminds you that MÖVE has it.
 
-We use ESLint and Prettier to lint and format the code. This repository contains opinionated configurations for both tools. You can, of course, replace them with your own configurations.
+An order that cannot be sent makes the run fail too once it is a day old. Correct what the log names, or enter it in MÖVE
+by hand and mark it the same way.
 
-## Publishing
+**Use a Checkoutr token in one environment only.** Two environments with the same one could each write an order.
 
-Releases run through [changesets](https://github.com/changesets/changesets) and publish to npmjs.org
-with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers), so CI needs no npm token and
-every release carries provenance.
+### What becomes of an order
 
-Day to day: run `pnpm changeset` to describe your change and merge it. The release workflow opens a
-"chore: release" PR collecting the pending changesets; merging **that** builds and publishes.
+`ametras.sync-order-status` runs every hour. It looks up each order MÖVE has and Checkoutr still has to ship, and reports what
+MÖVE dispatched, with its tracking numbers. The Checkoutr token needs the scope `fulfilments:write` for it, and must belong
+to a system added for **every market**: Checkoutr lets others look back a month only.
 
-### One-time setup per repository
+- **It goes on while no orders are handed over**: emptying or moving **Orders from** stops new orders only.
+- **Shipped** is a position whose day of dispatch is over, or with MÖVE's status 8 or 10. A shipment therefore reaches
+  Checkoutr the day after. Positions are matched to the
+  order's lines by their article, so an order entered in MÖVE by hand is followed too, if it was marked with its reference.
+- **A cancellation is only reported.** The log names units one side cancelled and the other did not. Cancel them on the other
+  side by hand: Checkoutr then gives the money back.
+- **The run fails where money is at stake and only a person can help**, and its log names each order: a shipment that did not
+  reach Checkoutr while the money is not taken yet, and units MÖVE still has to ship of an order cancelled, given back or no
+  longer paid. Cancel those in MÖVE yourself. The run goes through all other orders first.
+- **Not counted**: a position MÖVE calls partly shipped, as it does not say how much of it; goods that came back before their
+  shipment was reported; the shipment of a contract two orders name. The log names them; enter the shipment in Checkoutr by
+  hand.
+- **A set ships as its own position says.** Its components are not looked at.
+- **A tracking number that comes after its shipment** does not reach Checkoutr. MÖVE names no carrier, so none is passed on.
+- **An order whose payment and state have not changed for a year** is no longer followed; a second part of a shipment is no
+  such change. The log names it a month before.
+- Returns are not taken over.
+- A run that does not get through all orders in 50 minutes fails and says how many are left. Those not paid yet come first.
 
-1. **Repository secrets**
-   - `NPM_LAIOUTR_TOKEN` — read access to npm.laioutr.cloud, so CI can install `@laioutr-core/*`.
-   - `RELEASE_TOKEN` — a fine-grained PAT owned by the org, scoped to this repo, with **Contents:
-     read and write** and **Pull requests: read and write**. A PR opened with the default
-     `GITHUB_TOKEN` cannot trigger workflows, so release PRs would arrive with no CI and could never
-     satisfy a required-status rule.
+### A mapping of your own
 
-2. **Bootstrap the package on npm.** Trusted publishing is configured on a package that already
-   exists, so the very first version has to be published by hand. `publishConfig.provenance` fails
-   outside CI — there is no OIDC provider — so disable it for that one publish:
+A project changes an order before it goes to MÖVE with the hook `ametras:order` in a Nitro plugin:
 
-   ```bash
-   pnpm prepack
-   npm publish --access public --no-provenance
-   ```
+```ts
+import type {} from '@laioutr/app-ametras';
 
-   A brand-new package can 404 on the registry for a few minutes afterwards. That is replication lag,
-   not a failed publish; check again before re-running anything.
+export default defineNitroPlugin((nitro) => {
+  nitro.hooks.hook('ametras:order', ({ order, contract }) => {
+    contract.head.additionalNotice = order.number;
+  });
+});
+```
 
-3. **Configure the trusted publisher** on the package's npm settings page: GitHub Actions,
-   this repository, workflow `release.yml`. Every release after that is tokenless.
+A position whose article the hook exchanges is not found again when it ships; the log says so.
 
-### Private publishing
+## Development
 
-If you want to publish a private package to npm.laioutr.cloud, you need to:
+```bash
+pnpm install
+pnpm dev:prepare   # before lint and typecheck
+pnpm test
+```
 
-1. Log in with publish access: `npm login --registry https://npm.laioutr.cloud`, then enable **Publish** on the authorize screen. Keep the token in your user `~/.npmrc` — the project's `.npmrc` is committed.
-2. Add this line to the root of the `package.json` file: `"publishConfig": { "registry": "https://npm.laioutr.cloud/" }`
-3. Make sure your package-name follows the `@laioutr-org/<organization-slug>__<package-name>` format.
-
-After that you can run `pnpm release` to publish the package to npm.laioutr.cloud.
-
-More information for publishing can be found in the [NPM Guide](https://docs.laioutr.com/cockpit/project-settings/npm#publish-an-organization-package).
-
-## Contribution
-
-Follow the [setup guide](https://docs.laioutr.com/getting-started/next-steps/local-setup) to get started.
-
-<!-- Badges -->
-
-[npm-version-src]: https://img.shields.io/npm/v/my-laioutr-app/latest.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-version-href]: https://npmjs.com/package/my-laioutr-app
-[npm-downloads-src]: https://img.shields.io/npm/dm/my-laioutr-app.svg?style=flat&colorA=020420&colorB=00DC82
-[npm-downloads-href]: https://npm.chart.dev/my-laioutr-app
-[license-src]: https://img.shields.io/npm/l/my-laioutr-app.svg?style=flat&colorA=020420&colorB=00DC82
-[license-href]: https://npmjs.com/package/my-laioutr-app
-[nuxt-src]: https://img.shields.io/badge/Nuxt-020420?logo=nuxt.js
-[nuxt-href]: https://nuxt.com
-[laioutr-src]: https://img.shields.io/badge/%F0%9F%A6%99_Laioutr_App-702DCE
-[laioutr-href]: https://www.laioutr.com/
+Fixtures are invented. No address, code table or WSDL of a retailer belongs in this repository.
