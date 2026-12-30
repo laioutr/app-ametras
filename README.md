@@ -23,10 +23,12 @@ store.
 - **Fill the source `default`.** Productr takes what an order ships off that source, whichever this task fills.
 - **Up to about 10,000 products.** Productr is asked for the variants of each product, so a run takes about a minute for every
   600 of them, of the calls all systems of the project share. A run that takes longer skips the next one; one that does not
-  get through in 50 minutes fails and says so.
+  get through in 40 minutes fails and says so.
 - **What a store fills stays as it is when MÖVE has no stock of any article there**, as after a mistyped number, and the run
   fails so that you hear of it. When MÖVE stops answering, the run ends and what it has not
-  reached stays as it is, as do articles MÖVE refuses to answer for.
+  reached stays as it is.
+- **An article MÖVE refuses to answer for, one whose quantity cannot be read and one Productr refuses keep their stock**, and
+  every run fails until that is settled. The log names them, 50 for each reason.
 - **Sell by this stock only while the orders go to MÖVE.** Its quantity does not know them otherwise.
 - **Productr keeps an open order's units back until they are shipped.** Where MÖVE takes them off as well, a little less is
   sold than there is until then. Whether it does has to be seen on a real MÖVE.

@@ -36,8 +36,8 @@ export interface MoeveClient {
   signIn(options?: { anew?: boolean }): Promise<string>;
   /** Asks one operation in the session. `isLast` closes the positions of a sales contract. */
   ask<Name extends OperationName>(name: Name, input: InputOf<Name>, options?: { isLast?: boolean }): Promise<OutputOf<Name>[]>;
-  /** The whole of a list MÖVE hands out in parts. */
-  askAll<Name extends OperationName>(name: Name, input: InputOf<Name>): Promise<OutputOf<Name>[]>;
+  /** The whole of a list MÖVE hands out in parts. `onNothingFound` hears of it where MÖVE says so, even beside rows. */
+  askAll<Name extends OperationName>(name: Name, input: InputOf<Name>, options?: { onNothingFound?: () => void }): Promise<OutputOf<Name>[]>;
 }
 
 /** The web service MÖVE offers shops. No message names its address or headers: they may hold an access. */
@@ -88,7 +88,7 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
         words.join('; ')
       );
     }
-    return { rows: answer.rows as OutputOf<Name>[], loopId: answer.loopId };
+    return { rows: answer.rows as OutputOf<Name>[], loopId: answer.loopId, isNothingFound: answer.exceptions.length > 0 };
   }
 
   let session: Promise<string> | undefined;
@@ -111,12 +111,13 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
     signIn,
     ask: async (name, input, { isLast = false } = {}) =>
       (await call(name, input, { sessionId: await signIn(), ...(isLast && { loopId: LAST }) })).rows,
-    async askAll(name, input) {
+    async askAll(name, input, { onNothingFound } = {}) {
       const rows: OutputOf<typeof name>[] = [];
       let loopId: string | undefined;
       for (let part = 0; part < MAX_PARTS; part += 1) {
         const answer = await call(name, input, { sessionId: await signIn(), ...(loopId !== undefined && { loopId }) });
         rows.push(...answer.rows);
+        if (answer.isNothingFound) onNothingFound?.();
         if (answer.loopId === undefined) return rows;
         if (answer.loopId === loopId) break;
         loopId = answer.loopId;

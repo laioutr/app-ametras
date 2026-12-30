@@ -14,6 +14,7 @@ export function silenceWatch() {
   let last: unknown;
   let hasAnswer = false;
   return {
+    hasAnswer: () => hasAnswer,
     answered() {
       inRow = 0;
       hasAnswer = true;

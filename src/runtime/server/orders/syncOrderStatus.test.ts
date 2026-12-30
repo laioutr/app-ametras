@@ -487,3 +487,20 @@ describe('an order MÖVE gives no answer to', () => {
     expect(done).toMatchObject({ unanswered: 1 });
   });
 });
+
+describe('what the person already did in MÖVE', () => {
+  it('ends the alarm on an order that is paid back, whatever quantity a cancelled position keeps', async () => {
+    const orders = [order('1', { paymentState: 'refunded' })];
+    const cancelled = await run({ orders, contracts: { 1: part(position(10, { status: 20, quantity: 0 })) } });
+    expect(cancelled.done).not.toBeInstanceOf(Error);
+    const open = await run({ orders, contracts: { 1: part(position(10, { quantity: 0 })) } });
+    expect(open.done).toBeInstanceOf(Error);
+  });
+
+  it('hides no other report behind many of one kind', async () => {
+    const gone = Array.from({ length: 50 }, (_, at) => order(String(100 + at), { paymentState: 'cancelled' }));
+    const contracts = Object.fromEntries(gone.map(({ number }) => [number, part(position(10, SENT))]));
+    const { messages } = await run({ orders: [...gone, order('900')], contracts: { ...contracts, 900: part(position(10, { status: 20 })) } });
+    expect(messages.some((message) => message.includes('cancelled units'))).toBe(true);
+  });
+});

@@ -110,7 +110,7 @@ export async function syncOrderStatus(
     if (!isShippable(order)) {
       const found = [...articles.values()];
       const sent = ({ shipped }: ArticleStatus) => shipped.reduce((sum, { units }) => sum + units, 0);
-      const mayShip = (article: ArticleStatus) => article.isVague || article.live > sent(article) + article.returned;
+      const mayShip = (article: ArticleStatus) => article.isOpen || article.live > sent(article) + article.returned;
       if (found.some(mayShip)) {
         done.unpaid += 1;
         alarm(order, 'MÖVE still has units to ship of an order that is no longer paid. Cancel it in MÖVE, unless the money came another way', {

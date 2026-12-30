@@ -1,12 +1,14 @@
 import type { TaskLogger } from '@laioutr-core/core-types/tasks';
 
-/** The records one run names in its log; its counts hold them all. */
+/** The records one run names in its log for the same reason; its counts hold them all. */
 const NAMED = 50;
 
-/** A warning per record, for the first of them only. */
+/** A warning per record, for the first of them only. Each message has a number of its own, so none hides another. */
 export function nameSome(log: TaskLogger) {
-  let named = 0;
+  const named = new Map<string, number>();
   return (message: string, fields: Record<string, string>) => {
-    if ((named += 1) <= NAMED) log.warn(message, fields);
+    const count = (named.get(message) ?? 0) + 1;
+    named.set(message, count);
+    if (count <= NAMED) log.warn(message, fields);
   };
 }

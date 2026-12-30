@@ -24,6 +24,8 @@ export interface ArticleStatus {
   live: number;
   /** MÖVE says something of it that cannot be counted. */
   isVague: boolean;
+  /** What cannot be counted is not cancelled, so it may still ship. */
+  isOpen: boolean;
 }
 
 export const keyOfArticle = ({ itemNumber, itemVersion }: Article) => `${itemNumber}-${itemVersion}`;
@@ -49,23 +51,26 @@ export function statusByArticle(positions: readonly Position[], today: number, d
     // MÖVE fills up a part of ten with empty rows. A component belongs to its set, which has a position of its own.
     if (!itemNumber || componentNumber > 0) continue;
     const key = keyOfArticle({ itemNumber, itemVersion });
-    const article = articles.get(key) ?? { shipped: [], returned: 0, cancelled: 0, live: 0, isVague: false };
+    const article = articles.get(key) ?? { shipped: [], returned: 0, cancelled: 0, live: 0, isVague: false, isOpen: false };
     articles.set(key, article);
+    // As a number: it may be written 020.
+    const status = Number(position.status);
     const units = digitsOf(position.quantity?.trim(), decimalPoint) / 100;
     if (seen.has(positionNumber) || !Number.isSafeInteger(units) || units <= 0) {
       article.isVague = true;
+      article.isOpen ||= status !== CANCELLED;
       continue;
     }
     seen.add(positionNumber);
-    // As a number: it may be written 020.
-    const status = Number(position.status);
     if (status === CANCELLED) {
       article.cancelled += units;
       continue;
     }
     article.live += units;
-    if (status === PARTLY_SHIPPED) article.isVague = true;
-    else if (dateOfGoodsReturnedFromCustomer > 0) article.returned += units;
+    if (status === PARTLY_SHIPPED) {
+      article.isVague = true;
+      article.isOpen = true;
+    } else if (dateOfGoodsReturnedFromCustomer > 0) article.returned += units;
     // Until its day is over a dispatch may still be a plan, and a shipment reported takes the buyer's money.
     else if (DELIVERED.has(status) || (dateOfDispatch > 0 && dateOfDispatch < today)) {
       article.shipped.push({ units, tracking: trackingOf(position) });

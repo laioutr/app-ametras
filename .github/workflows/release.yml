@@ -40,6 +40,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Nothing below needs the registry, so the token does not stay on disk for it.
+      - name: Remove .npmrc
+        run: rm .npmrc
+
       # `prepack` builds the module against ./.nuxt/tsconfig.json, generated here.
       - name: Prepare
         run: pnpm run dev:prepare

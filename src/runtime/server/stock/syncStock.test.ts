@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { checkSources, stockStoresOf } from './stockStores';
 import { syncStock } from './syncStock';
@@ -42,9 +43,14 @@ interface World {
   atOnce?: number;
   budgetMs?: number;
   fault?: boolean;
+  /** An article at which MÖVE ends its answer, saying it found nothing. */
+  endsAt?: number;
+  /** An article for which MÖVE answers an empty list, whatever else is asked with it, and does not say why. */
+  emptyWith?: number;
+  delayMs?: number;
 }
 
-async function run({ products, stock = {}, stores = '501=default', held = {}, refusedFor = [], refusedCalls = [], lostCalls = [], decimalPoint = false, busy = 0, ignored, refusedRow, perPage = 50, notFoundWith, added = '', atOnce, budgetMs, fault }: World) {
+async function run({ products, stock = {}, stores = '501=default', held = {}, refusedFor = [], refusedCalls = [], lostCalls = [], decimalPoint = false, busy = 0, ignored, refusedRow, perPage = 50, notFoundWith, added = '', atOnce, budgetMs, fault, endsAt, emptyWith, delayMs }: World) {
   const calls: number[] = [];
   const moeve = (async (_url: string, init: RequestInit) => {
     const body = String(init.body);
@@ -55,6 +61,8 @@ async function run({ products, stock = {}, stores = '501=default', held = {}, re
       ([, item, store]) => [Number(item), Number(store)] as const
     );
     calls.push(pairs.length);
+    if (delayMs) await setTimeout(delayMs);
+    const end = pairs.findIndex(([item]) => item === endsAt);
     if (lostCalls.includes(calls.length)) {
       if (fault) return new Response('<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><S:Fault><faultstring>kaputt</faultstring></S:Fault></S:Body></S:Envelope>', { status: 500 });
       throw new TypeError('fetch failed');
@@ -62,9 +70,10 @@ async function run({ products, stock = {}, stores = '501=default', held = {}, re
     if (refusedCalls.includes(calls.length) || pairs.some(([item]) => refusedFor.includes(item))) {
       return new Response(soap(STOCK, `${STOCK}_out`, refusal(7002, 'kaputt')));
     }
+    if (pairs.some(([item]) => item === emptyWith)) return new Response(soap(STOCK, `${STOCK}_out`, ''));
     if (pairs.some(([item]) => item === notFoundWith)) return new Response(soap(STOCK, `${STOCK}_out`, refusal(18, 'Keine Daten')));
-    const rows = pairs.flatMap(([item, store]) => (stock[`${item}@${store}`] ? [answered(item, store, stock[`${item}@${store}`]!)] : []));
-    return new Response(soap(STOCK, `${STOCK}_out`, (rows.join('') + added) || refusal(18, 'Keine Daten')));
+    const rows = pairs.slice(0, end < 0 ? undefined : end).flatMap(([item, store]) => (stock[`${item}@${store}`] ? [answered(item, store, stock[`${item}@${store}`]!)] : []));
+    return new Response(soap(STOCK, `${STOCK}_out`, (rows.join('') + added + (end < 0 ? '' : refusal(18, 'Keine Daten'))) || refusal(18, 'Keine Daten')));
   }) as typeof fetch;
 
   const files: string[] = [];
@@ -183,7 +192,7 @@ describe('syncStock', () => {
     const stock = { '1@501': [[501, '1.00']], '2@501': [[501, 200]] } as Record<string, House[]>;
     const { files, done, log } = await run({ products: [[1, 2]], stock });
     expect(files).toEqual([['variant_id,stock:default', 'v-2,2']]);
-    expect(done).toMatchObject({ unreadable: 1 });
+    expect(String(done)).toContain('until a person sees to it: 1.');
     expect(log.lines[0]!.fields).toEqual({ sku: skuOf(1) });
     expect((await run({ products: [[1]], stock, decimalPoint: true })).files[0]![1]).toBe('v-1,1');
   });
@@ -191,12 +200,13 @@ describe('syncStock', () => {
   const many = Array.from({ length: 65 }, (_, at) => at + 1);
   const full = Object.fromEntries(many.map((item) => [`${item}@501`, [[501, 100]]])) as Record<string, House[]>;
 
-  it('asks for 30 at a time, and a refused part stays as it is', async () => {
+  it('asks for 30 at a time, and finds the one article MÖVE refuses', async () => {
     const { calls, files, done, log } = await run({ products: [many], stock: full, refusedFor: [31] });
-    expect(calls).toEqual([30, 30, 5]);
-    expect(files[0]).toHaveLength(1 + 35);
-    expect(done).toMatchObject({ unanswered: 30 });
-    expect(log.lines).toHaveLength(1);
+    expect(calls).toEqual([30, 30, 5, 6, 6, 6, 6, 6, 1, 1, 1, 1, 1, 1]);
+    expect(files[0]).toHaveLength(1 + 64);
+    expect(files[0]!.some((row) => row.startsWith('v-31,'))).toBe(false);
+    expect(String(done)).toContain('until a person sees to it: 1.');
+    expect(log.lines.map(({ fields }) => fields)).toEqual([expect.objectContaining({ article: skuOf(31), store: '501' })]);
   });
 
   it('does not write a sum it knows a part of only', async () => {
@@ -204,19 +214,18 @@ describe('syncStock', () => {
     const stores = ['501', '502', '503', '504'];
     const stock: World['stock'] = Object.fromEntries(items.flatMap((item) => stores.map((store) => [`${item}@${store}`, [[Number(store), 100]]])));
     // The second call holds the last two stores of the eighth article alone.
-    const { calls, files } = await run({ products: [items], stock, stores: stores.map((store) => `${store}=default`).join(','), refusedCalls: [2] });
+    const { calls, files } = await run({ products: [items], stock, stores: stores.map((store) => `${store}=default`).join(','), lostCalls: [2] });
     expect(calls).toEqual([30, 2]);
     expect(files[0]).toHaveLength(1 + 7);
     expect(files[0]![1]).toBe('v-1,4');
   });
 
-  it('goes on after lost answers that do not follow each other, and after any refusal', async () => {
+  it('goes on after lost answers that do not follow each other', async () => {
     const items = Array.from({ length: 180 }, (_, at) => at + 1);
     const stock: World['stock'] = Object.fromEntries(items.map((item) => [`${item}@501`, [[501, 100]]]));
     const { files, done } = await run({ products: [items], stock, lostCalls: [1, 3, 5] });
     expect(files[0]).toHaveLength(1 + 90);
     expect(done).toMatchObject({ unanswered: 90 });
-    expect((await run({ products: [items], stock, refusedCalls: [1, 2, 3, 4] })).done).toMatchObject({ unanswered: 120 });
   });
 
   it('ends after three lost answers in a row and has written nothing', async () => {
@@ -234,19 +243,73 @@ describe('syncStock', () => {
     expect(wrongLetter.files).toEqual([]);
   });
 
-  it('asks again one by one where a whole part was found nothing for', async () => {
+  it('asks in smaller parts where a whole part was found nothing for', async () => {
     const items = Array.from({ length: 31 }, (_, at) => at + 1);
     const stock: World['stock'] = Object.fromEntries(items.map((item) => [`${item}@501`, [[501, 100]]]));
     const { files, calls } = await run({ products: [items], stock, notFoundWith: 7, held: { [skuOf(7)]: { default: 2 } } });
-    expect(calls).toEqual([30, 1, ...Array.from({ length: 30 }, () => 1)]);
+    expect(calls).toEqual([30, 1, 6, 6, 6, 6, 6, 1, 1, 1, 1, 1, 1]);
     expect(files[0]).toHaveLength(1 + 31);
     expect(files[0]).toContain('v-7,0');
     expect(files[0]).toContain('v-8,1');
   });
 
-  it('asks no article again for a store without any stock', async () => {
-    const { calls } = await run({ products: [[1, 2]], stores: '777=default' });
-    expect(calls).toEqual([2]);
+  it('looks closer at some articles only while a store shows no stock', async () => {
+    const { calls, done } = await run({ products: [Array.from({ length: 900 }, (_, at) => at + 1)], stores: '777=default' });
+    // 30 parts, then two of them in sixes and article by article.
+    expect(calls).toHaveLength(30 + 2 * (5 + 30));
+    expect(String(done)).toContain('in store 777');
+  });
+
+  it('sells out none of the articles behind the one at which MÖVE ends its answer', async () => {
+    const items = many.slice(0, 10);
+    const { files, done } = await run({ products: [items], stock: full, endsAt: 4, held: { [skuOf(4)]: { default: 2 } } });
+    expect(files[0]!.slice(1)).toEqual(items.map((item) => (item === 4 ? 'v-4,0' : `v-${item},1`)));
+    expect(done).toMatchObject({ articles: 10 });
+  });
+
+  it('finds the stock of a small shop with an article MÖVE does not know', async () => {
+    const { files, done } = await run({ products: [many.slice(0, 10)], stock: full, notFoundWith: 7 });
+    expect(files[0]).toHaveLength(1 + 9);
+    expect(done).toMatchObject({ articles: 10 });
+  });
+
+  it('takes an empty answer without a reason for no answer on any of its articles', async () => {
+    const { files } = await run({ products: [many.slice(0, 40)], stock: full, emptyWith: 7, held: { [skuOf(8)]: { default: 5 } } });
+    expect(files[0]).toContain('v-8,1');
+  });
+
+  it('sells out every article MÖVE has none of once a store showed stock, however many they are', async () => {
+    const items = Array.from({ length: 330 }, (_, at) => at + 1);
+    const { files } = await run({ products: [items], stock: { '1@501': [[501, 100]] }, held: { [skuOf(330)]: { default: 5 } } });
+    expect(files[0]!.slice(1)).toEqual(['v-1,1', 'v-330,0']);
+  });
+
+  it('comes back to the articles it did not look closer at before a store showed any stock', async () => {
+    const page = (from: number) => Array.from({ length: 25 }, (_, at) => from + at);
+    const stock: World['stock'] = Object.fromEntries(page(51).map((item) => [`${item}@501`, [[501, 100]]]));
+    const { files } = await run({ products: [page(1), page(26), page(51)], stock, notFoundWith: 51, atOnce: 1, held: { [skuOf(75)]: { default: 5 } } });
+    expect(files.flat()).toContain('v-75,1');
+    expect(files.flat()).not.toContain('v-75,0');
+  });
+
+  it('looks closer at one part only where MÖVE refuses everything', async () => {
+    const { calls, files, done } = await run({ products: [many], stock: full, refusedFor: many });
+    expect(calls).toEqual([30, 30, 5, 6, 6, 6, 6, 6]);
+    expect(files).toEqual([]);
+    expect(String(done)).toContain('kaputt');
+  });
+
+  it('counts the stock of an article once, however many SKUs name it', async () => {
+    const { files } = await run({ products: [[1, ` ${skuOf(1)}`]], stock: { '1@501': [[501, 300]] } });
+    expect(files[0]!.slice(1)).toEqual(['v-1,3', `v- ${skuOf(1)},3`]);
+  });
+
+  it('stops asking when its time is over, and writes what it has', async () => {
+    const items = Array.from({ length: 900 }, (_, at) => at + 1);
+    const { calls, files, done } = await run({ products: [items], stock: { '1@501': [[501, 100]] }, delayMs: 20, budgetMs: 100 });
+    expect(calls.length).toBeLessThan(12);
+    expect(files[0]).toContain('v-1,1');
+    expect(String(done)).toContain('more articles than a run gets through');
   });
 
   it('comes back to the articles read before a store showed any stock', async () => {
@@ -273,16 +336,16 @@ describe('syncStock', () => {
     expect(refused).not.toContain('Stores with stock');
   });
 
-  it('takes a fault of MÖVE for an answer', async () => {
+  it('asks again in smaller parts after a fault of MÖVE', async () => {
     const items = Array.from({ length: 120 }, (_, at) => at + 1);
     const stock: World['stock'] = Object.fromEntries(items.map((item) => [`${item}@501`, [[501, 100]]]));
     const { files } = await run({ products: [items], stock, lostCalls: [1, 2, 3], fault: true });
-    expect(files[0]).toHaveLength(1 + 30);
+    expect(files[0]).toHaveLength(1 + 120);
   });
 
   it('says so where its time does not reach', async () => {
     const { done, calls } = await run({ products: [[1]], stock: { '1@501': [[501, 100]] }, budgetMs: 0 });
-    expect(String(done)).toContain('more products than a run gets through');
+    expect(String(done)).toContain('more articles than a run gets through');
     expect(calls).toEqual([]);
   });
 
@@ -290,7 +353,7 @@ describe('syncStock', () => {
     const stock = { '1@501': [[501, 100]], '2@501': [[501, 100]] } as Record<string, House[]>;
     const { done, files, log } = await run({ products: [[1, 2]], stock, busy: 2, refusedRow: 3 });
     expect(files).toHaveLength(1);
-    expect(done).toMatchObject({ refused: 1 });
+    expect(String(done)).toContain('until a person sees to it: 1.');
     expect(log.lines[0]!.fields).toEqual({ sku: skuOf(2), reason: 'quantity' });
   });
 
