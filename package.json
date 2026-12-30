@@ -1,11 +1,17 @@
 {
-  "name": "my-laioutr-app",
-  "version": "1.0.0",
-  "description": "My new Laioutr App",
-  "repository": "your-org/my-laioutr-app",
+  "name": "@laioutr/app-ametras",
+  "version": "0.0.0",
+  "description": "Connects Ametras MÖVE to a Laioutr project with tasks on Laioutr Cloud. It brings the stock and exchanges orders and their status.",
+  "keywords": [
+    "laioutr",
+    "ametras",
+    "nuxt",
+    "ecommerce"
+  ],
+  "repository": "github:laioutr/app-ametras",
   "license": "MIT",
+  "sideEffects": false,
   "type": "module",
-  "packageManager": "pnpm@10.15.0",
   "exports": {
     ".": {
       "types": "./dist/types.d.mts",
@@ -13,66 +19,63 @@
     }
   },
   "main": "./dist/module.mjs",
-  "typesVersions": {
-    "*": {
-      ".": [
-        "./dist/types.d.mts"
-      ]
-    }
-  },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md",
+    "LICENSE.md",
+    "laioutr.manifest.json"
   ],
   "scripts": {
+    "build": "rm -rf dist && nuxt-module-build build",
+    "changeset": "changeset",
     "dev": "pnpm run dev:prepare && nuxi dev playground",
     "dev:build": "nuxi build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxi prepare playground",
-    "rc:fetch": "laioutr rc fetch",
     "lint": "eslint .",
     "prepack": "nuxt-module-build build",
-    "changeset": "changeset",
-    "version": "changeset version",
     "release": "pnpm run prepack && changeset publish",
+    "release:cockpit": "LAIOUTR_API_KEY=\"$LAIOUTR_APP_PUBLISH_KEY\" laioutr app release",
     "test": "vitest run",
-    "test:types": "vue-tsc --noEmit && vue-tsc --noEmit -p src/runtime/server && cd playground && vue-tsc --noEmit",
-    "test:watch": "vitest watch"
+    "test:watch": "vitest watch",
+    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p src/runtime/server/tsconfig.json",
+    "version": "changeset version"
   },
-  "browserslist": [
-    "> 0.5% and not dead"
-  ],
   "dependencies": {
     "@nuxt/kit": "3.16.2",
+    "fast-xml-parser": "^5.12.1",
     "zod": "3.25.61"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.31.0",
-    "@laioutr-app/ui": "^2.25.2",
-    "@laioutr-core/canonical-types": "^0.34.2",
-    "@laioutr-core/core-types": "^0.57.1",
-    "@laioutr-core/devtools": "^0.57.1",
-    "@laioutr-core/frontend-core": "^0.57.1",
-    "@laioutr/cli": "^0.4.1",
-    "@laioutr/eslint-config": "^1.8.8",
+    "@changesets/cli": "^2.31.1",
+    "@laioutr-core/core-types": "^0.104.0",
+    "@laioutr-core/frontend-core": "^0.104.0",
+    "@laioutr-core/kit": "^0.104.0",
+    "@laioutr-core/orchestr": "^0.104.0",
+    "@laioutr/cli": "^0.6.1",
+    "@laioutr/eslint-config": "^1.9.5",
     "@laioutr/prettier-config": "^1.1.0",
-    "@nuxt/devtools": "^2.6.3",
     "@nuxt/module-builder": "1.0.1",
     "@nuxt/schema": "3.16.2",
-    "@nuxt/test-utils": "3.19.1",
-    "@types/node": "latest",
-    "@vueuse/core": "13.1.0",
+    "@types/node": "22.15.32",
     "eslint": "^9.35.0",
     "nuxt": "3.16.2",
-    "typescript": "5.9.2",
+    "prettier": "^3.5.3",
+    "typescript": "5.8.3",
     "vitest": "3.1.1",
     "vue-tsc": "2.2.10"
   },
   "peerDependencies": {
-    "@laioutr-core/canonical-types": ">=0.26.2",
-    "@laioutr-core/core-types": ">=0.37.1",
-    "@laioutr-core/frontend-core": ">=0.37.1"
+    "@laioutr-core/core-types": ">=0.104.0",
+    "@laioutr-core/frontend-core": ">=0.104.0",
+    "@laioutr-core/kit": ">=0.104.0",
+    "@laioutr-core/orchestr": ">=0.104.0"
   },
+  "packageManager": "pnpm@10.11.1",
   "engines": {
-    "node": ">=22.12.0",
-    "pnpm": ">=10.15.0"
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

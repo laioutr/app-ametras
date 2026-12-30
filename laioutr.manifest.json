@@ -1,0 +1,60 @@
+{
+  "configSettings": {
+    "placement": "environment",
+    "menu": { "label": "Ametras MÖVE", "icon": "LuPlug" },
+    "sections": [
+      {
+        "label": "MÖVE",
+        "description": "Where MÖVE's shop web service answers, and as whom the shop asks. There is no Test here, because the address differs for every retailer: deploy and run the task ametras.check-connection.",
+        "fields": [
+          {
+            "name": "moeveUrl",
+            "type": "text",
+            "label": "MÖVE address",
+            "required": true,
+            "description": "The address of the web service, or of the gateway in front of it. It must begin with https://, because the names and addresses of buyers go there."
+          },
+          {
+            "name": "moeveCompanyId",
+            "type": "text",
+            "label": "MÖVE company number",
+            "required": true,
+            "description": "The number of the company the shop trades under, such as 1."
+          },
+          { "name": "moeveUserName", "type": "text", "label": "MÖVE user name", "required": true },
+          {
+            "name": "moeveHeaderName",
+            "type": "text",
+            "label": "Gateway header",
+            "description": "The name of the header your gateway asks for, such as x-api-key. Leave it empty if it asks for none."
+          },
+          { "name": "moeveHeaderValue", "type": "secret", "label": "Gateway header value" }
+        ]
+      },
+      {
+        "label": "Productr",
+        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras. The test shows that Productr accepts the token, not that it has every scope.",
+        "fields": [{ "name": "productrToken", "type": "secret", "label": "API token", "required": true }],
+        "test": {
+          "hosts": ["api.laioutr.cloud"],
+          "method": "GET",
+          "url": "https://api.laioutr.cloud/pim/v1/api/file-columns",
+          "headers": { "Authorization": "Bearer {{productrToken}}" },
+          "expect": "locales"
+        }
+      },
+      {
+        "label": "Orders",
+        "description": "An Owner issues the token in Checkoutr under API access, with the scope orders:read. The test shows that Checkoutr accepts the token.",
+        "fields": [{ "name": "checkoutrToken", "type": "secret", "label": "Checkoutr token" }],
+        "test": {
+          "hosts": ["api.laioutr.cloud"],
+          "method": "GET",
+          "url": "https://api.laioutr.cloud/checkoutr/v1/process/orders?limit=1",
+          "headers": { "Authorization": "Bearer {{checkoutrToken}}" },
+          "expect": "orders"
+        }
+      }
+    ]
+  }
+}

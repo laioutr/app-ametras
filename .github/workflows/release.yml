@@ -15,50 +15,46 @@ permissions:
 
 jobs:
   release:
-    # The template itself publishes nothing: `my-laioutr-app` is a placeholder name, and a release
-    # run here only ever fails. Every repository made from the template releases as usual.
-    if: github.repository != 'laioutr/app-starter'
+    # Off until the repository variable is set, once npm trusts this workflow for the package.
+    if: vars.NPM_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-          # Persisted for the release branch push, so it carries the same identity as the
-          # PR the action opens with this token.
-          token: ${{ secrets.RELEASE_TOKEN }}
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      # npm OIDC publishing needs npm >= 11.5.1, which ships with node 24. Node 22 carries
-      # npm 10 and cannot mint a provenance token.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: .nvmrc
+          # A restored store would hand the private @laioutr-core packages to any later run.
+          package-manager-cache: false
 
-      # The committed `.npmrc` maps the scopes; the token goes to the user config, where `npm login`
-      # puts it for a developer.
-      - name: Configure the Laioutr registry
+      - name: Create .npmrc from template
         env:
           NPM_LAIOUTR_TOKEN: ${{ secrets.NPM_LAIOUTR_TOKEN }}
-        run: |
-          if [ -z "$NPM_LAIOUTR_TOKEN" ]; then
-            echo "::error::The NPM_LAIOUTR_TOKEN secret is not set. Add an organization API key with registry:read."
-            exit 1
-          fi
-          echo "//npm.laioutr.cloud/:_authToken=${NPM_LAIOUTR_TOKEN}" >> ~/.npmrc
+        run: sed "s|NPM_LAIOUTR_TOKEN|${NPM_LAIOUTR_TOKEN}|" .npmrc.config > .npmrc
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
       # `prepack` builds the module against ./.nuxt/tsconfig.json, generated here.
       - name: Prepare
         run: pnpm run dev:prepare
 
+      # Publishing is final, so a missing key has to stop the job before it.
+      - name: Require the Cockpit key
+        env:
+          LAIOUTR_APP_PUBLISH_KEY: ${{ secrets.LAIOUTR_APP_PUBLISH_KEY }}
+        run: '[ -n "$LAIOUTR_APP_PUBLISH_KEY" ] || { echo "::error::Add the secret LAIOUTR_APP_PUBLISH_KEY, a key with the app:publish scope"; exit 1; }'
+
       # Opens/updates a "Version Packages" PR while changesets are pending.
       # When that PR is merged, runs `pnpm release` to build + publish to npmjs.org.
       - name: Create Release PR or publish
-        uses: changesets/action@v1
+        id: changesets
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
         with:
           version: pnpm changeset version
           publish: pnpm release
@@ -66,6 +62,11 @@ jobs:
           commit: 'chore: release'
           createGithubReleases: true
         env:
-          # A PR opened with the default GITHUB_TOKEN cannot trigger further workflows, so
-          # release PRs would never get CI. This token gives them a different identity.
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Registers the version npmjs now serves with the Cockpit, along with laioutr.manifest.json.
+      - name: Release the app in the Cockpit
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          LAIOUTR_APP_PUBLISH_KEY: ${{ secrets.LAIOUTR_APP_PUBLISH_KEY }}
+        run: pnpm run release:cockpit

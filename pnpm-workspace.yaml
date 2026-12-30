@@ -1,28 +1,8 @@
-shamefullyHoist: true
-strictPeerDependencies: false
-# Below the `engines` floor the install succeeds and the dev server then hangs without naming Node.
-engineStrict: true
-allowBuilds:
-  '@parcel/watcher': true
-  esbuild: true
-  sharp: true
-  unrs-resolver: true
-  vue-demi: true
-ignoredBuiltDependencies:
-  - protobufjs
-  - yarn
 onlyBuiltDependencies:
   - '@parcel/watcher'
   - esbuild
-  - json-editor-vue
   - sharp
-  - unrs-resolver
-  - vue-demi
-minimumReleaseAgeExclude:
-  - '@laioutr-core/canonical-types'
-  - '@laioutr-core/core-types'
-  - '@laioutr-core/devtools'
-  - '@laioutr-core/frontend-core'
-  - '@laioutr-core/kit'
-  - '@laioutr-core/orchestr'
-  - '@laioutr-app/ui'
+
+# Vite 6.4.5 and later make the vite-node server of Nuxt 3.16 answer 403 in `nuxi dev`. Remove with the Nuxt 4 upgrade.
+overrides:
+  vite: 6.4.3

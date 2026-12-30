@@ -1,9 +1,11 @@
 # Laioutr files
 laioutrrc.json
-!playground/fixtures/laioutrrc.json
 
 # Dependencies
 node_modules
+
+# NPM
+.npmrc
 
 # Logs
 *.log*
@@ -30,6 +32,7 @@ dist
 
 # Env
 .env
+.env.*
 
 # Testing
 reports
