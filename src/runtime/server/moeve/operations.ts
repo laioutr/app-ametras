@@ -160,6 +160,18 @@ export const MOEVE_OPERATIONS = {
       },
     },
   },
+  fetchItemStores: {
+    input: { name: 'inputFetchItemStores', shape: { inputStruct: [{ itemNumber: 'int', itemVersion: 'int', storeKey: 'int' }] } },
+    output: {
+      name: 'outputFetchItemStores',
+      shape: {
+        itemNumber: 'int',
+        itemVersion: 'int',
+        outputStruct: [{ availableStock: 'text', numberOfStorehouseLocation: 'int', storehouseLocationCode: 'text' }],
+        storeKey: 'int',
+      },
+    },
+  },
   checkSalesContractHead: { isWrite: true, input: { name: 'inputCheckSalesContractHead', shape: CONTRACT } },
 } as const satisfies Record<string, Operation>;
 

@@ -21,6 +21,7 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       moeveHeaderName: options.moeveHeaderName ?? '',
       moeveHeaderValue: options.moeveHeaderValue ?? '',
       productrToken: options.productrToken ?? '',
+      moeveStockStores: options.moeveStockStores ?? '',
       checkoutrToken: options.checkoutrToken ?? '',
       checkoutrOrdersFrom: options.checkoutrOrdersFrom ?? '',
       moeveStore: String(options.moeveStore ?? ''),

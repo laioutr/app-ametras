@@ -9,6 +9,7 @@ import { CheckoutrError } from '../checkoutr/checkoutrError';
 import { CheckoutrRefusal } from '../checkoutr/checkoutrRefusal';
 import { MoeveError } from '../moeve/moeveError';
 import { MoeveRefusal } from '../moeve/moeveRefusal';
+import { silenceWatch } from '../moeve/silence';
 import { moeveTimeOf } from '../moeve/time';
 import { nameSome } from '../nameSome';
 
@@ -18,8 +19,6 @@ const HOUR_MS = DAY_MS / 24;
 const FOLLOWED_DAYS = 365;
 /** How long before that its log says so. */
 const WARNED_DAYS = 30;
-/** So many orders in a row without an answer speak for a side being down. */
-const MAX_UNANSWERED = 3;
 /** The payment states in which Checkoutr takes a shipment. */
 const SHIPPABLE: ReadonlySet<string | undefined> = new Set(['authorized', 'paid', 'partially_refunded']);
 /** A session of its own for so many orders: an old one may end on the way. */
@@ -51,10 +50,11 @@ const isToFollow = (order: Order) => (isShippable(order) ? order.lines.some(isOp
 
 /** Those whose money waits first. Of more than one run gets through, each hour's begins at another place. */
 function inTurn(followed: readonly Followed[], now: Date): Followed[] {
-  const unpaid = followed.filter(({ order }) => isUnpaid(order));
-  const rest = followed.filter(({ order }) => !isUnpaid(order));
-  const start = rest.length > REACHED ? (Math.floor(now.getTime() / HOUR_MS) * REACHED) % rest.length : 0;
-  return [...unpaid, ...rest.slice(start), ...rest.slice(0, start)];
+  const turned = (orders: readonly Followed[]) => {
+    const start = orders.length > REACHED ? (Math.floor(now.getTime() / HOUR_MS) * REACHED) % orders.length : 0;
+    return [...orders.slice(start), ...orders.slice(0, start)];
+  };
+  return [...turned(followed.filter(({ order }) => isUnpaid(order))), ...turned(followed.filter(({ order }) => !isUnpaid(order)))];
 }
 
 /** Why this one order cannot be followed; undefined for what is wrong with everything. */
@@ -108,12 +108,18 @@ export async function syncOrderStatus(
     const { orderId } = order;
     const articles = statusByArticle(await moeve.askAll('fetchTenPositionsOfSalesContract002', { ...numbers }), today, decimalPoint);
     if (!isShippable(order)) {
-      const gone = ({ shipped, returned }: ArticleStatus) => shipped.reduce((sum, { units }) => sum + units, returned);
-      if ([...articles.values()].some((article) => article.live > gone(article))) {
+      const found = [...articles.values()];
+      const sent = ({ shipped }: ArticleStatus) => shipped.reduce((sum, { units }) => sum + units, 0);
+      const mayShip = (article: ArticleStatus) => article.isVague || article.live > sent(article) + article.returned;
+      if (found.some(mayShip)) {
         done.unpaid += 1;
         alarm(order, 'MÖVE still has units to ship of an order that is no longer paid. Cancel it in MÖVE, unless the money came another way', {
           paymentState: order.paymentState ?? '',
         });
+      } else if (order.paymentState !== 'refunded' && found.some((article) => sent(article) > 0)) {
+        // Told of alone: nothing a person does in MÖVE or Checkoutr would end the alarm.
+        done.unpaid += 1;
+        tell(order, 'MÖVE shipped an order that is not paid. See to its money', { paymentState: order.paymentState ?? '' });
       }
       return;
     }
@@ -171,21 +177,23 @@ export async function syncOrderStatus(
     }
   }
 
-  const followed: Followed[] = [];
-  /** How many orders name a sales contract, those that need no look any more too. */
-  const named = new Map<string, number>();
+  /** By their id: an order changed while the list is read comes a second time. */
+  const byId = new Map<string, Followed>();
   for await (const orders of checkoutr.changedOrders(followedSince(now))) {
     for (const order of orders) {
       // Without contract numbers it never went to MÖVE.
       const numbers = contractNumbersOf(order.acknowledgement?.reference ?? '');
       if (!numbers) continue;
-      const reference = referenceOf(numbers);
-      named.set(reference, (named.get(reference) ?? 0) + 1);
-      if (isToFollow(order)) followed.push({ order, numbers });
+      byId.set(order.orderId, { order, numbers });
     }
   }
+  const all = [...byId.values()];
+  const followed = all.filter(({ order }) => isToFollow(order));
+  /** How many orders name a sales contract, those that need no look any more too. */
+  const named = new Map<string, number>();
+  for (const { numbers } of all) named.set(referenceOf(numbers), (named.get(referenceOf(numbers)) ?? 0) + 1);
 
-  let unansweredInRow = 0;
+  const watch = silenceWatch();
   for (const [at, one] of inTurn(followed, now).entries()) {
     const { order } = one;
     if (Date.now() >= end) {
@@ -202,19 +210,18 @@ export async function syncOrderStatus(
     }
     try {
       await follow(one);
-      unansweredInRow = 0;
+      watch.answered();
     } catch (error) {
       const reason = reasonOf(error);
       if (reason === undefined) throw error;
       // One order must not keep back those behind it.
       done.unanswered += 1;
-      // A refusal of MÖVE is an answer: it is there.
-      const isSilent = error instanceof MoeveError || error instanceof CheckoutrError;
-      unansweredInRow = isSilent ? unansweredInRow + 1 : 0;
-      if (unansweredInRow >= MAX_UNANSWERED) throw error;
-      (isSilent ? tell : withheld)(order, 'The status of an order was not taken over. It is asked again at the next run', { reason });
+      if (error instanceof CheckoutrError) watch.failed(error, true);
+      else watch.failed(error);
+      withheld(order, 'The status of an order was not taken over. It is asked again at the next run', { reason });
     }
   }
+  watch.end();
   // Failed on purpose, so that a person hears of it.
   if (urgent.size > 0 || done.notReached > 0) {
     throw new Error(

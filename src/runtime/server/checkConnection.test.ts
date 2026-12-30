@@ -13,7 +13,7 @@ const answers = {
 const moeveWith = (changed: Partial<typeof answers> = {}) =>
   createMoeveClient({ url: 'https://moeve.example.test', companyId: 1, userName: 'shop' }, moeveAnswering({ ...answers, ...changed }));
 const always = (status: number, body: unknown) => ({ fetcher: (async () => json(status, body)) as typeof fetch });
-const productr = createProductrClient('prt_x', always(200, { sources: [{ key: 'default' }, { key: '501' }] }));
+const productr = createProductrClient('prt_x', always(200, { sources: [{ key: 'default' }, { key: '501', enabled: true }, { key: 'old', enabled: false }] }));
 
 describe('checkConnection', () => {
   it('reads one thing of every side', async () => {

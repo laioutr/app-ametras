@@ -14,6 +14,8 @@ export interface AmetrasSettings {
   moeveHeaderValue: string;
   /** A Productr API token issued for the connected system `ametras`. */
   productrToken: string;
+  /** Which of MÖVE's stores fill which stock source, written `501=default`; without one no stock is taken over. */
+  moeveStockStores: string;
   /** A token of Checkoutr's API for process systems; without one no orders are exchanged. */
   checkoutrToken: string;
   /** The day from which orders go to MÖVE; without one none do. */

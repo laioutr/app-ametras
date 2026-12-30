@@ -143,6 +143,10 @@ describe('which orders are looked up', () => {
     expect(new Set(first.asked).size).toBe(1100);
     expect(first.asked[0]).not.toBe(next.asked[0]);
     expect(first.sessions).toHaveLength(11);
+    const unpaidOnes = many.map((one) => ({ ...one, paymentState: 'authorized' }));
+    expect((await run({ orders: unpaidOnes, contracts: waiting })).asked[0]).not.toBe(
+      (await run({ orders: unpaidOnes, contracts: waiting, now: '2027-03-10T09:00:00Z' })).asked[0]
+    );
   });
 
   it('until its time is up, which it does not keep to itself', async () => {
@@ -390,10 +394,16 @@ describe('an order whose money is at stake', () => {
     const still = await run({ orders: one, contracts: { 1: part(position(10)) } });
     expect(String(still.done)).toContain('wait for a person: 1;');
     expect(still.log.lines[0]!.fields).toEqual({ order: '1', paymentState });
-    for (const nothingLeft of [position(10, { status: 20 }), position(10, SENT), EMPTY]) {
+    const unclear = await run({ orders: one, contracts: { 1: part(position(10, { quantity: 'x' })) } });
+    expect(String(unclear.done)).toContain('wait for a person: 1;');
+    for (const nothingLeft of [position(10, { status: 20 }), EMPTY]) {
       const { done, bodies, messages } = await run({ orders: one, contracts: { 1: part(nothingLeft) } });
       expect([done, bodies, messages]).toEqual([expect.objectContaining({ unpaid: 0, unknown: 0 }), [], []]);
     }
+    const gone = await run({ orders: one, contracts: { 1: part(position(10, SENT)) } });
+    expect(gone.done).toMatchObject({ unpaid: paymentState === 'refunded' ? 0 : 1 });
+    expect(gone.bodies).toEqual([]);
+    expect(gone.messages).toHaveLength(paymentState === 'refunded' ? 0 : 1);
   });
 
   it('is not taken from a shipment two orders name', async () => {
@@ -430,7 +440,22 @@ describe('an order MÖVE gives no answer to', () => {
     expect(done).toMatchObject({ unanswered: 3 });
     expect(fulfilled.map(({ orderId }) => orderId)).toEqual(['o-4']);
     const down = await run({ orders, contracts, failing: { 'o-1': 500, 'o-3': 500, 'o-4': 500 } });
-    expect(down.done).toMatchObject({ unanswered: 4 });
+    expect(down.done).toBeInstanceOf(Error);
+    expect(down.asked).toHaveLength(4);
+  });
+
+  it('or a fault, never ends the run', async () => {
+    const fault =
+      '<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><S:Fault><faultstring>kaputt</faultstring></S:Fault></S:Body></S:Envelope>';
+    const orders = ['1', '2', '3', '4'].map((number) => order(number));
+    const { fulfilled } = await run({ orders, contracts: { 1: fault, 2: fault, 3: fault, 4: sent } });
+    expect(fulfilled.map(({ orderId }) => orderId)).toEqual(['o-4']);
+  });
+
+  it('is one order, listed twice while it changed', async () => {
+    const { fulfilled, done } = await run({ orders: [order('1'), order('1')], contracts: { 1: sent } });
+    expect(fulfilled).toHaveLength(1);
+    expect(done).toMatchObject({ followed: 1, notCounted: 0 });
   });
 
   it('ends the run where Checkoutr is down', async () => {

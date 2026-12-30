@@ -45,7 +45,7 @@
       },
       {
         "label": "Productr",
-        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras. The test shows that Productr accepts the token, not that it has every scope.",
+        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras and the scopes files:read, files:write, products:read, stock:read and stock:write. The test shows that Productr accepts the token, not that it has every scope.",
         "fields": [
           {
             "name": "productrToken",
@@ -89,6 +89,18 @@
           },
           "expect": "orders"
         }
+      },
+      {
+        "label": "Stock",
+        "description": "What MÖVE can sell goes to the stock sources of Productr every 15 minutes. The task ametras.check-connection names a source Productr does not have.",
+        "fields": [
+          {
+            "name": "moeveStockStores",
+            "type": "text",
+            "label": "Stores with stock",
+            "description": "Which of MÖVE's stores fill which stock source, each source by its key in Productr: 501=default, 502=showroom. Stores of the same source are added up. S501=default takes storehouse S of store 501 alone. While it is empty, no stock is taken over."
+          }
+        ]
       },
       {
         "label": "How MÖVE books an order",

@@ -1,5 +1,6 @@
 import { answerOf, bodyOf, echoOf, echoRequestOf, faultOf, requestOf } from './envelope';
 import { MoeveError } from './moeveError';
+import { MoeveFault } from './moeveFault';
 import { MoeveRefusal } from './moeveRefusal';
 import { type InputOf, MOEVE_OPERATIONS, type Operation, type OperationName, type OutputOf } from './operations';
 
@@ -62,7 +63,7 @@ export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch
     const fault = body && faultOf(body);
     if (fault !== undefined) {
       // Its words may repeat what it was sent, and a write holds a buyer's data.
-      throw new MoeveError(`MÖVE could not carry out ${name}${isWrite ? '.' : `: ${fault || 'it gave no reason'}`}`);
+      throw new MoeveFault(`MÖVE could not carry out ${name}${isWrite ? '.' : `: ${fault || 'it gave no reason'}`}`);
     }
     if (answer.status === 401 || answer.status === 403) {
       throw new MoeveError(`The gateway in front of MÖVE refused ${name} (${answer.status}). Check the header in the settings.`);

@@ -3,14 +3,34 @@
 Connects Ametras MÖVE to a [Laioutr](https://laioutr.com) project. It is one package: its settings and its tasks, which run
 on Laioutr Cloud. There is no service, database or admin of its own.
 
-**In the making.** So far it hands Checkoutr's orders over to MÖVE and takes their shipments back. The stock follows. Nothing
-of it has run against a real MÖVE yet.
+**In the making.** So far it hands Checkoutr's orders over to MÖVE, takes their shipments back and brings MÖVE's stock into
+Productr. Nothing of it has run against a real MÖVE yet.
 
 ## Setting it up
 
 1. Install the app in an environment on Laioutr Cloud. Tasks run nowhere else.
 2. Fill in its settings under the environment's Configuration and deploy.
 3. Open Tasks and run `ametras.check-connection`. It changes nothing on any side and names what does not answer.
+
+## Stock
+
+`ametras.sync-stock` runs every 15 minutes once the settings name **Stores with stock**. It asks MÖVE what it can sell of
+every variant in Productr whose SKU is an article (`0001234-01`), and writes what differs into the stock source of the
+store.
+
+- **The last write counts**: a quantity a person set in Productr at such a source is overwritten.
+- Only whole units are counted, and none below zero. An article MÖVE does not know in a store it does know has none left.
+- **Fill the source `default`.** Productr takes what an order ships off that source, whichever this task fills.
+- **Up to about 10,000 products.** Productr is asked for the variants of each product, so a run takes about a minute for every
+  600 of them, of the calls all systems of the project share. A run that takes longer skips the next one; one that does not
+  get through in 50 minutes fails and says so.
+- **What a store fills stays as it is when MÖVE has no stock of any article there**, as after a mistyped number, and the run
+  fails so that you hear of it. When MÖVE stops answering, the run ends and what it has not
+  reached stays as it is, as do articles MÖVE refuses to answer for.
+- **Sell by this stock only while the orders go to MÖVE.** Its quantity does not know them otherwise.
+- **Productr keeps an open order's units back until they are shipped.** Where MÖVE takes them off as well, a little less is
+  sold than there is until then. Whether it does has to be seen on a real MÖVE.
+- The Productr token needs the scopes `files:read`, `files:write`, `products:read`, `stock:read` and `stock:write`.
 
 ## Orders
 

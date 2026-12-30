@@ -9,6 +9,7 @@ import { orderCodesOf } from '../orders/orderCodes';
 import { startOfOrders } from '../orders/startOfOrders';
 import { createProductrClient } from '../productr/client';
 import { settingsOf } from '../settings';
+import { checkSources, stockStoresOf } from '../stock/stockStores';
 
 export default defineAmetras.task({
   name: 'check-connection',
@@ -23,9 +24,12 @@ export default defineAmetras.task({
       startOfOrders(settings.checkoutrOrdersFrom);
       orderCodesOf(settings);
     }
+    const stores = stockStoresOf(settings.moeveStockStores);
+    const productr = createProductrClient(settings.productrToken, { signal });
+    if (stores.length > 0) checkSources(stores, await productr.stockSources());
     const found = await checkConnection(
       createMoeveClient(moeveAccessOf(settings), { signal }),
-      createProductrClient(settings.productrToken, { signal }),
+      productr,
       settings.checkoutrToken ? createCheckoutrClient(settings.checkoutrToken, { signal }) : undefined
     );
     log.info('Every connected side answered', found);
