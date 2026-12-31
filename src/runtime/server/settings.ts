@@ -14,13 +14,23 @@ export interface AmetrasSettings {
   moeveHeaderValue: string;
   /** A Productr API token issued for the connected system `ametras`. */
   productrToken: string;
+  /** Where the web service of MÖVE's Artikelmanager answers; without it no products and prices are taken over. */
+  moeveArticlesUrl: string;
+  /** The key of the Productr family new products are made in; without one no products are taken over. */
+  productrFamily: string;
+  /** Which attribute a text, property or measure of MÖVE goes to, written `Farbe=color`. */
+  moeveAttributes: string;
+  /** The keys of the price lists for MÖVE's sales prices, advertised prices and recommended ones. */
+  productrPriceList: string;
+  productrSalePriceList: string;
+  productrRecommendedPriceList: string;
   /** Which of MÖVE's stores fill which stock source, written `501=default`; without one no stock is taken over. */
   moeveStockStores: string;
   /** A token of Checkoutr's API for process systems; without one no orders are exchanged. */
   checkoutrToken: string;
   /** The day from which orders go to MÖVE; without one none do. */
   checkoutrOrdersFrom: string;
-  /** The number of the store the shop's orders are booked to. */
+  /** The number of the shop's store: its articles and prices are read, and its orders booked there. */
   moeveStore: string;
   /** The currency MÖVE trades in; EUR while empty. */
   moeveCurrency: string;
@@ -41,6 +51,9 @@ export interface AmetrasSettings {
   moeveShippingPriceCode: string;
   moeveInformationType: string;
 }
+
+/** The currency MÖVE trades in: it names none with its amounts. */
+export const currencyOf = ({ moeveCurrency }: Pick<AmetrasSettings, 'moeveCurrency'>) => moeveCurrency.trim().toUpperCase() || 'EUR';
 
 /** What every task signs in with, as the form calls it. */
 const ACCESS = {

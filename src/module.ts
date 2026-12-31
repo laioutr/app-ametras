@@ -21,6 +21,12 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       moeveHeaderName: options.moeveHeaderName ?? '',
       moeveHeaderValue: options.moeveHeaderValue ?? '',
       productrToken: options.productrToken ?? '',
+      moeveArticlesUrl: options.moeveArticlesUrl ?? '',
+      productrFamily: options.productrFamily ?? '',
+      moeveAttributes: options.moeveAttributes ?? '',
+      productrPriceList: options.productrPriceList ?? '',
+      productrSalePriceList: options.productrSalePriceList ?? '',
+      productrRecommendedPriceList: options.productrRecommendedPriceList ?? '',
       moeveStockStores: options.moeveStockStores ?? '',
       checkoutrToken: options.checkoutrToken ?? '',
       checkoutrOrdersFrom: options.checkoutrOrdersFrom ?? '',
@@ -49,5 +55,5 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
 
 export default module;
 
-// The hook `ametras:order` a project maps its orders with, typed for its server plugins.
-export type { MapOrder, Order, SalesContract } from './runtime/server/hooks';
+// The hooks a project maps its orders and products with, typed for its server plugins.
+export type { MapOrder, MapProduct, Order, ProductRow, SalesContract } from './runtime/server/hooks';

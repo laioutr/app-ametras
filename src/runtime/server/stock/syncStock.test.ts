@@ -31,6 +31,10 @@ interface World {
   /** Calls MÖVE refuses, and those it does not answer, counted from 1. */
   refusedCalls?: number[];
   lostCalls?: number[];
+  /** Articles MÖVE takes too long for, whatever else is asked with them. */
+  slowFor?: number[];
+  /** The call from which on MÖVE answers nothing. */
+  downFrom?: number;
   decimalPoint?: boolean;
   busy?: number;
   ignored?: boolean;
@@ -50,7 +54,7 @@ interface World {
   delayMs?: number;
 }
 
-async function run({ products, stock = {}, stores = '501=default', held = {}, refusedFor = [], refusedCalls = [], lostCalls = [], decimalPoint = false, busy = 0, ignored, refusedRow, perPage = 50, notFoundWith, added = '', atOnce, budgetMs, fault, endsAt, emptyWith, delayMs }: World) {
+async function run({ products, stock = {}, stores = '501=default', held = {}, refusedFor = [], refusedCalls = [], lostCalls = [], slowFor = [], downFrom = Infinity, decimalPoint = false, busy = 0, ignored, refusedRow, perPage = 50, notFoundWith, added = '', atOnce, budgetMs, fault, endsAt, emptyWith, delayMs }: World) {
   const calls: number[] = [];
   const moeve = (async (_url: string, init: RequestInit) => {
     const body = String(init.body);
@@ -63,7 +67,7 @@ async function run({ products, stock = {}, stores = '501=default', held = {}, re
     calls.push(pairs.length);
     if (delayMs) await setTimeout(delayMs);
     const end = pairs.findIndex(([item]) => item === endsAt);
-    if (lostCalls.includes(calls.length)) {
+    if (lostCalls.includes(calls.length) || calls.length >= downFrom || pairs.some(([item]) => slowFor.includes(item))) {
       if (fault) return new Response('<S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"><S:Body><S:Fault><faultstring>kaputt</faultstring></S:Fault></S:Body></S:Envelope>', { status: 500 });
       throw new TypeError('fetch failed');
     }
@@ -214,18 +218,58 @@ describe('syncStock', () => {
     const stores = ['501', '502', '503', '504'];
     const stock: World['stock'] = Object.fromEntries(items.flatMap((item) => stores.map((store) => [`${item}@${store}`, [[Number(store), 100]]])));
     // The second call holds the last two stores of the eighth article alone.
-    const { calls, files } = await run({ products: [items], stock, stores: stores.map((store) => `${store}=default`).join(','), lostCalls: [2] });
-    expect(calls).toEqual([30, 2]);
+    const { calls, files } = await run({ products: [items], stock, stores: stores.map((store) => `${store}=default`).join(','), lostCalls: [2, 3, 4, 5] });
+    expect(calls).toEqual([30, 2, 2, 1, 1]);
     expect(files[0]).toHaveLength(1 + 7);
     expect(files[0]![1]).toBe('v-1,4');
   });
 
-  it('goes on after lost answers that do not follow each other', async () => {
+  it('asks again in the same run for what a lost answer was about', async () => {
     const items = Array.from({ length: 180 }, (_, at) => at + 1);
     const stock: World['stock'] = Object.fromEntries(items.map((item) => [`${item}@501`, [[501, 100]]]));
     const { files, done } = await run({ products: [items], stock, lostCalls: [1, 3, 5] });
-    expect(files[0]).toHaveLength(1 + 90);
-    expect(done).toMatchObject({ unanswered: 90 });
+    expect(files[0]).toHaveLength(1 + 180);
+    expect(done).toMatchObject({ unanswered: 0, refusedByMoeve: 0 });
+  });
+
+  it('names the articles MÖVE is too slow for, and writes all others', async () => {
+    const { files, done, log } = await run({ products: [many], stock: full, slowFor: [31, 37, 43, 49, 55] });
+    expect(files[0]).toHaveLength(1 + 60);
+    expect(String(done)).toContain('until a person sees to it: 5.');
+    expect(String(done)).not.toContain('too many');
+    expect(log.lines.map(({ fields }) => fields?.article)).toEqual([31, 37, 43, 49, 55].map(skuOf));
+  });
+
+  it('asks again only so often, and says what that leaves', async () => {
+    const items = Array.from({ length: 720 }, (_, at) => at + 1);
+    const stock: World['stock'] = Object.fromEntries(items.map((item) => [`${item}@501`, [[501, 100]]]));
+    // One in every other part: more side by side would be MÖVE being down.
+    const slowFor = Array.from({ length: 12 }, (_, at) => at * 60 + 1);
+    const { files, done } = await run({ products: [items], stock, slowFor });
+    // Ten are named, the five asked for with the last of them are left, and so are two whole parts.
+    expect(files[0]).toHaveLength(1 + 720 - 10 - 5 - 2 * 30);
+    expect(String(done)).toContain('until a person sees to it: 10.');
+    expect(String(done)).toContain('too many articles to ask for all of them again');
+  });
+
+  it('asks again for what is lost after a refusal', async () => {
+    const { files, done } = await run({ products: [many], stock: full, refusedFor: [31], lostCalls: [5] });
+    expect(files[0]).toHaveLength(1 + 64);
+    expect(String(done)).toContain('until a person sees to it: 1.');
+  });
+
+  it('names an article lost twice, whatever MÖVE said in between', async () => {
+    // A lost part of 30, one of its sixes refused, and the second article of that lost alone.
+    const { done, log } = await run({ products: [many], stock: full, refusedFor: [1], lostCalls: [1, 10] });
+    expect(String(done)).toContain('until a person sees to it: 2.');
+    expect(log.lines.map(({ fields }) => fields?.article)).toEqual([1, 2].map(skuOf));
+  });
+
+  it('writes what it has when MÖVE goes down while it is asked again', async () => {
+    const { calls, files, done } = await run({ products: [many], stock: full, lostCalls: [2], downFrom: 4 });
+    expect(calls).toHaveLength(3 + 20);
+    expect(files[0]).toHaveLength(1 + 35);
+    expect(String(done)).toContain('too many articles to ask for all of them again');
   });
 
   it('ends after three lost answers in a row and has written nothing', async () => {

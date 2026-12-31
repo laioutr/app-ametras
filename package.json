@@ -1,7 +1,7 @@
 {
   "name": "@laioutr/app-ametras",
   "version": "0.1.0",
-  "description": "Connects Ametras MÖVE to a Laioutr project with tasks on Laioutr Cloud. It brings the stock and exchanges orders and their status.",
+  "description": "Connects Ametras MÖVE to a Laioutr project with tasks on Laioutr Cloud. It brings products, prices and stock and exchanges orders and their status.",
   "keywords": [
     "laioutr",
     "ametras",

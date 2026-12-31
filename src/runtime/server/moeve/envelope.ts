@@ -50,13 +50,16 @@ const parser = new XMLParser({
   htmlEntities: true,
 });
 
-type Node = Record<string, unknown>;
-const listOf = (value: unknown): unknown[] => (value === undefined ? [] : [value].flat());
-const nodeOf = (value: unknown): Node | undefined => {
+export type Node = Record<string, unknown>;
+/** The elements of one name: none, one or several. */
+export const listOf = (value: unknown): unknown[] => (value === undefined ? [] : [value].flat());
+export const nodeOf = (value: unknown): Node | undefined => {
   const [first] = listOf(value);
   return typeof first === 'object' && first !== null ? (first as Node) : undefined;
 };
-const textOf = (value: unknown): string => (typeof value === 'string' ? value : String(nodeOf(value)?.['#text'] ?? ''));
+/** The elements of one name that hold others. */
+export const nodesOf = (value: unknown): Node[] => listOf(value).filter((one): one is Node => typeof one === 'object' && one !== null);
+export const textOf = (value: unknown): string => (typeof value === 'string' ? value : String(nodeOf(value)?.['#text'] ?? ''));
 const isNil = (value: unknown) => ['true', '1'].includes(String(nodeOf(value)?.['@_nil']));
 
 function read(value: unknown, shape: Shape): unknown {

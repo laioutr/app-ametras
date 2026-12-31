@@ -30,3 +30,16 @@ export function moeveWeekOf(moment: Date): number {
   const year = new Date(thursday).getUTCFullYear();
   return year * 10_000 + 1 + Math.floor((thursday - Date.UTC(year, 0, 1)) / DAY_MS / 7);
 }
+
+/** The moment a day begins for MÖVE: `2027-01-15` at midnight in Germany. */
+export function startOfDay(day: string): Date {
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  // Germany is one or two hours ahead.
+  const summer = new Date(midnight - 2 * 3_600_000);
+  return moeveTimeOf(summer).time === 0 ? summer : new Date(midnight - 3_600_000);
+}
+
+export const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
+/** The day it is for MÖVE. */
+export const dayOf = (moment: Date) => String(moeveTimeOf(moment).date).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
