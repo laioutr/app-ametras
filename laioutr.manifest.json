@@ -31,10 +31,22 @@
             "required": true
           },
           {
+            "name": "moeveStore",
+            "type": "text",
+            "label": "Store",
+            "description": "The number of the shop's store: its articles and prices are read, and the shop's orders booked there."
+          },
+          {
+            "name": "moeveCurrency",
+            "type": "text",
+            "label": "Currency",
+            "description": "The currency your MÖVE trades in; EUR while it is empty. Orders in another one are not handed over."
+          },
+          {
             "name": "moeveHeaderName",
             "type": "text",
             "label": "Gateway header",
-            "description": "The name of the header your gateway asks for, such as x-api-key. Leave it empty if it asks for none."
+            "description": "The name of the header your gateway asks for, such as x-api-key. It is sent to the MÖVE address and to the article service address. Leave it empty if none asks for one."
           },
           {
             "name": "moeveHeaderValue",
@@ -45,7 +57,7 @@
       },
       {
         "label": "Productr",
-        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras and the scopes files:read, files:write, products:read, stock:read and stock:write. The test shows that Productr accepts the token, not that it has every scope.",
+        "description": "An Owner issues it in Productr under API access: a plain token with the connected system ametras and the scopes files:read, files:write, products:read, categories:read, categories:write, model:read, prices:read, prices:write and stock:read. The test shows that Productr accepts the token, not that it has every scope.",
         "fields": [
           {
             "name": "productrToken",
@@ -63,6 +75,54 @@
           },
           "expect": "locales"
         }
+      },
+      {
+        "label": "Products",
+        "description": "MÖVE's articles come from the web service of its Artikelmanager (EXT_11.04, version 4), each as a product of its own. Make the family in Productr first, with an attribute for each value you want: a value goes to the attribute of the same key, and one without is left out. The task ametras.check-connection names what does not fit.",
+        "fields": [
+          {
+            "name": "moeveArticlesUrl",
+            "type": "text",
+            "label": "Article service address",
+            "description": "The address of the shop service, which ends in /ws/v4/shop, or of the gateway in front of it. It must begin with https://. While it is empty, no products and no prices are taken over."
+          },
+          {
+            "name": "productrFamily",
+            "type": "text",
+            "label": "Family",
+            "description": "The key of the family new products are made in, such as default. While it is empty, no products are taken over."
+          },
+          {
+            "name": "moeveAttributes",
+            "type": "text",
+            "label": "Attributes",
+            "description": "Where MÖVE calls something differently than Productr, its name there and the key of the attribute here: Produktbeschreibung=description, Aufstellmaß width=width. The log of ametras.sync-products lists the names without an attribute."
+          }
+        ]
+      },
+      {
+        "label": "Prices",
+        "description": "MÖVE's prices go to these price lists as they are: whether tax is in them is what the list says, so compare the first product. MÖVE's advertised price goes to the sale price list with the day it ends.",
+        "fields": [
+          {
+            "name": "productrPriceList",
+            "type": "text",
+            "label": "Price list",
+            "description": "The key of the price list for MÖVE's sales price, such as retail. While it is empty, it is not taken over."
+          },
+          {
+            "name": "productrSalePriceList",
+            "type": "text",
+            "label": "Sale price list",
+            "description": "The key of a price list of the kind sale. Keep it for MÖVE alone: a price that is no longer advertised there is removed here."
+          },
+          {
+            "name": "productrRecommendedPriceList",
+            "type": "text",
+            "label": "Recommended price list",
+            "description": "The key of a price list of the kind recommended, for MÖVE's UVP. Keep it for MÖVE alone: a UVP that is no longer there is removed here."
+          }
+        ]
       },
       {
         "label": "Orders",
@@ -106,12 +166,6 @@
         "label": "How MÖVE books an order",
         "description": "The codes of your MÖVE; ask whoever looks after it. They are needed once orders are handed over. The task ametras.check-connection names what is missing.",
         "fields": [
-          {
-            "name": "moeveStore",
-            "type": "text",
-            "label": "Store",
-            "description": "The number of the store the shop's orders are booked to."
-          },
           {
             "name": "moeveCountries",
             "type": "text",
@@ -177,12 +231,6 @@
             "type": "text",
             "label": "Type of information",
             "description": "1 while it is empty."
-          },
-          {
-            "name": "moeveCurrency",
-            "type": "text",
-            "label": "Currency",
-            "description": "The currency your MÖVE trades in; EUR while it is empty. Orders in another one are not handed over."
           },
           {
             "name": "moeveDecimalPoint",

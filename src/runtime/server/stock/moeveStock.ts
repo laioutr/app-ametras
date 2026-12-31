@@ -12,6 +12,8 @@ import { silenceWatch } from '../moeve/silence';
 const PAIRS_PER_CALL = [30, 6, 1] as const;
 /** The pairs looked at closer for stores MÖVE showed no stock of yet: a mistyped store would cost a call for each article. */
 const LOOKED_AT_UNSEEN = 120;
+/** The answers a run may lose on what was lost before. Each can take half a minute of the time the other articles need. */
+const LOST_AGAIN = 20;
 
 export type StoreStock = OutputOf<'fetchItemStores'>;
 export interface Pair extends Article {
@@ -40,6 +42,8 @@ export interface StockAnswers {
 interface Bad {
   pairs: readonly Pair[];
   isRefused: boolean;
+  /** MÖVE did not answer at all, as where an article takes it too long. */
+  isLost?: boolean;
 }
 
 interface ReaderOptions {
@@ -56,12 +60,14 @@ export function moeveStock(moeve: MoeveClient, { stores, end, report }: ReaderOp
   const watch = silenceWatch();
   let leftForUnseen = LOOKED_AT_UNSEEN;
   let hasLookedAtRefused = false;
+  let leftForLost = LOST_AGAIN;
+  let hasGivenUp = false;
   let isCutShort = false;
 
   const isSeen = ({ storeKey }: Pair) => [...seen].some((store) => store.storeKey === storeKey);
 
-  /** Asks once. Answers what has to be asked in smaller parts. */
-  async function ask(asked: readonly Pair[], answers: StockAnswers): Promise<Bad | undefined> {
+  /** Asks once. Answers what has to be asked in smaller parts. `wasLost` when an answer on these pairs was lost before. */
+  async function ask(asked: readonly Pair[], answers: StockAnswers, isFirst: boolean, wasLost: boolean): Promise<Bad | undefined> {
     const left = new Map(asked.map((pair) => [keyOf(pair, pair.storeKey), pair]));
     const own = new Set(left.keys());
     let isNothingFound = false;
@@ -86,8 +92,16 @@ export function moeveStock(moeve: MoeveClient, { stores, end, report }: ReaderOp
       return undefined;
     } catch (error) {
       if (!(error instanceof MoeveError || error instanceof MoeveRefusal)) throw error;
-      watch.failed(error);
-      if (error instanceof MoeveError && !(error instanceof MoeveFault)) {
+      const isLost = error instanceof MoeveError && !(error instanceof MoeveFault);
+      // What was lost before is likely lost again, which does not speak for MÖVE being down.
+      watch.failed(error, isLost && !wasLost);
+      if (isLost) {
+        if (wasLost) leftForLost -= 1;
+        if (wasLost && asked.length === 1) {
+          refuse(asked, answers, error.message);
+          return undefined;
+        }
+        if (isFirst || asked.length > 1) return { pairs: asked, isRefused: true, isLost };
         for (const key of own) answers.unanswered.add(key);
         report('MÖVE gave no answer on the stock of some articles, which stays as it is until the next run', { reason: error.message });
         return undefined;
@@ -126,7 +140,7 @@ export function moeveStock(moeve: MoeveClient, { stores, end, report }: ReaderOp
     });
   }
 
-  async function look(pairs: readonly Pair[], answers: StockAnswers, [size, ...smaller]: readonly number[]) {
+  async function look(pairs: readonly Pair[], answers: StockAnswers, [size, ...smaller]: readonly number[], wasLost = false) {
     if (size === undefined) return;
     const bad: Bad[] = [];
     for (const part of inParts(pairs, size)) {
@@ -135,15 +149,22 @@ export function moeveStock(moeve: MoeveClient, { stores, end, report }: ReaderOp
         for (const pair of part) answers.unanswered.add(keyOf(pair, pair.storeKey));
         continue;
       }
-      const found = await ask(part, answers);
+      if (wasLost && leftForLost <= 0) {
+        hasGivenUp = true;
+        for (const pair of part) answers.unanswered.add(keyOf(pair, pair.storeKey));
+        continue;
+      }
+      const found = await ask(part, answers, size === PAIRS_PER_CALL[0], wasLost);
       if (found) bad.push(found);
     }
-    for (const one of bad) await look(worthAsking(one, answers), answers, smaller);
+    for (const one of bad) await look(worthAsking(one, answers), answers, smaller, wasLost || one.isLost);
   }
 
   return {
     seen,
     isCutShort: () => isCutShort,
+    /** Whether something lost was not asked for again. */
+    hasGivenUp: () => hasGivenUp,
     /** Throws what went wrong where MÖVE answered nothing at all. */
     finish: () => watch.end(1),
     async of(pairs: readonly Pair[]): Promise<StockAnswers> {

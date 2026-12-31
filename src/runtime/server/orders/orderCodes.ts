@@ -1,6 +1,7 @@
 import { type Article, articleOf } from './article';
 import { pairsIn } from './pairs';
 import type { AmetrasSettings } from '../settings';
+import { currencyOf } from '../settings';
 
 /** How this retailer's MÖVE calls what an order holds. */
 export interface OrderCodes {
@@ -45,7 +46,7 @@ export function orderCodesOf(settings: AmetrasSettings): OrderCodes {
 
   const codes: OrderCodes = {
     store: number('Store', settings.moeveStore),
-    currency: settings.moeveCurrency.trim().toUpperCase() || 'EUR',
+    currency: currencyOf(settings),
     decimalPoint: settings.moeveDecimalPoint,
     countries: pairs('Countries', settings.moeveCountries),
     payments: pairs('Payment methods', settings.moevePayments),

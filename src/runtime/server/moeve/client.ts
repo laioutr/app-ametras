@@ -1,12 +1,11 @@
-import { answerOf, bodyOf, echoOf, echoRequestOf, faultOf, requestOf } from './envelope';
+import { answerOf, echoOf, echoRequestOf, requestOf } from './envelope';
 import { MoeveError } from './moeveError';
-import { MoeveFault } from './moeveFault';
 import { MoeveRefusal } from './moeveRefusal';
 import { type InputOf, MOEVE_OPERATIONS, type Operation, type OperationName, type OutputOf } from './operations';
+import { type SoapAccess, soapCaller, type SoapOptions } from './soapCaller';
 
 /** The name MÖVE notes on what this app asks. */
 const DIALOG = 'Laioutr';
-const TIMEOUT_MS = 30_000;
 /** MÖVE's codes for a search that found nothing. */
 const NOTHING_FOUND: ReadonlySet<number> = new Set([18, 317, 1411, 1798, 2536]);
 /** MÖVE's code for having given up on the request by itself. */
@@ -16,17 +15,9 @@ const MAX_PARTS = 1000;
 /** What marks the last position of a sales contract. */
 const LAST = '*LAST';
 
-export interface MoeveAccess {
-  url: string;
+export interface MoeveAccess extends SoapAccess {
   companyId: number;
   userName: string;
-  /** What a gateway in front of MÖVE asks for. */
-  headers?: Record<string, string>;
-}
-
-export interface MoeveOptions {
-  signal?: AbortSignal;
-  fetcher?: typeof fetch;
 }
 
 export interface MoeveClient {
@@ -41,42 +32,13 @@ export interface MoeveClient {
 }
 
 /** The web service MÖVE offers shops. No message names its address or headers: they may hold an access. */
-export function createMoeveClient(access: MoeveAccess, { signal, fetcher = fetch }: MoeveOptions = {}): MoeveClient {
-  async function post(name: string, envelope: string, isWrite = false) {
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    let answer: { status: number; text: string };
-    try {
-      const response = await fetcher(access.url, {
-        method: 'POST',
-        headers: { ...access.headers, 'content-type': 'text/xml; charset=utf-8', soapaction: '""' },
-        body: envelope,
-        // A followed redirect would carry the access to another address.
-        redirect: 'manual',
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
-      answer = { status: response.status, text: await response.text() };
-    } catch {
-      signal?.throwIfAborted();
-      throw new MoeveError(`MÖVE did not answer ${name}. Check its address, or try again later.`);
-    }
-    const body = bodyOf(answer.text);
-    const fault = body && faultOf(body);
-    if (fault !== undefined) {
-      // Its words may repeat what it was sent, and a write holds a buyer's data.
-      throw new MoeveFault(`MÖVE could not carry out ${name}${isWrite ? '.' : `: ${fault || 'it gave no reason'}`}`);
-    }
-    if (answer.status === 401 || answer.status === 403) {
-      throw new MoeveError(`The gateway in front of MÖVE refused ${name} (${answer.status}). Check the header in the settings.`);
-    }
-    if (answer.status !== 200) throw new MoeveError(`MÖVE gave an unexpected answer to ${name} (${answer.status}).`);
-    if (!body) throw new MoeveError(`What answered ${name} is not MÖVE's web service. Check its address.`);
-    return body;
-  }
+export function createMoeveClient(access: MoeveAccess, { signal, fetcher }: SoapOptions = {}): MoeveClient {
+  const post = soapCaller(access, { signal, fetcher });
 
   async function call<Name extends OperationName>(name: Name, input: InputOf<Name>, given: { sessionId?: string; loopId?: string } = {}) {
     const operation: Operation = MOEVE_OPERATIONS[name];
     const session = { companyId: access.companyId, dialogName: DIALOG, ...given };
-    const answer = answerOf(name, operation, await post(name, requestOf(name, operation, input, session), operation.isWrite));
+    const answer = answerOf(name, operation, await post(name, requestOf(name, operation, input, session), { isWrite: operation.isWrite }));
     if (!answer) throw new MoeveError(`MÖVE gave an answer to ${name} that cannot be read.`);
     const refusals = answer.exceptions.filter(({ code }) => operation.isWrite || !NOTHING_FOUND.has(code));
     if (refusals.some(({ code }) => code === GAVE_UP)) throw new MoeveError(`MÖVE took too long for ${name}. Try again later.`);

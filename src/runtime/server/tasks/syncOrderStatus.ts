@@ -6,7 +6,8 @@ import { syncOrderStatus } from '../orders/syncOrderStatus';
 
 export default defineAmetras.task({
   name: 'sync-order-status',
-  description: 'Takes what MÖVE shipped of the orders it was handed, with its tracking numbers, over into Checkoutr. A cancellation is only reported.',
+  description:
+    'Takes what MÖVE shipped of the orders it was handed, with its tracking numbers, over into Checkoutr. A cancellation is only reported.',
   input: z.object({}),
   on: { cron: '17 * * * *' },
   timeout: '1h',

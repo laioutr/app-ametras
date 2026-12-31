@@ -160,19 +160,19 @@ export async function syncOrderStatus(
     }
     if (found.vague.length + found.missing.length > 0) done.notCounted += 1;
     if (found.vague.length > 0) {
-      withheld(order, 'MÖVE does not say how many units of an article it shipped. Enter the shipment in Checkoutr by hand', {
+      withheld(order, 'MÖVE does not say how many units of an article it shipped, so Checkoutr does not hear of the shipment. Tell the buyer, and capture there what is still to be paid', {
         articles: found.vague.join(', '),
       });
     }
     if (found.missing.length > 0) {
-      withheld(order, 'MÖVE has no position with an article of the order. Enter its shipment in Checkoutr by hand', {
+      withheld(order, 'MÖVE has no position with an article of the order, so Checkoutr does not hear of its shipment. Tell the buyer, and capture there what is still to be paid', {
         articles: found.missing.join(', '),
       });
     }
     if (Date.parse(order.updatedAt ?? '') < lastMonth.getTime()) {
       tell(
         order,
-        'The payment and the state of an order have not changed for eleven months. After a year it is no longer followed: enter its shipment in Checkoutr by hand'
+        'The payment and the state of an order have not changed for eleven months. After a year it is no longer followed, and Checkoutr does not hear of its shipment'
       );
     }
   }
@@ -205,7 +205,7 @@ export async function syncOrderStatus(
     const reference = referenceOf(one.numbers);
     if (named.get(reference)! > 1) {
       done.notCounted += 1;
-      withheld(order, 'Several orders name the same sales contract, so its shipment cannot be told apart. Enter it in Checkoutr by hand', { reference });
+      withheld(order, 'Several orders name the same sales contract, so its shipment cannot be told apart and Checkoutr does not hear of it. Tell the buyer, and capture there what is still to be paid', { reference });
       continue;
     }
     try {

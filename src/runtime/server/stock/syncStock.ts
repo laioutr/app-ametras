@@ -147,6 +147,7 @@ export async function syncStock(
   }
   const kept = done.refusedByMoeve + done.unreadable + done.refused;
   if (kept > 0) problems.push(`The stock of some articles stays as it is until a person sees to it: ${kept}. The log names them and why.`);
+  if (inMoeve.hasGivenUp()) problems.push('MÖVE gave no answer on too many articles to ask for all of them again. Their stock stays as it is.');
   if (isCutShort) problems.push('There are more articles than a run gets through. The stock of those not reached stays as it is.');
   if (problems.length > 0) throw new Error(problems.join(' '));
   return done;
